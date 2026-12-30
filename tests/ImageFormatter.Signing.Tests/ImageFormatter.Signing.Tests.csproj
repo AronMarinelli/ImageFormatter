@@ -1,0 +1,18 @@
+<Project Sdk="MSTest.Sdk">
+  <PropertyGroup>
+    <TestingExtensionsProfile>None</TestingExtensionsProfile>
+    <TargetFramework />
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(OS)' == 'Windows_NT'">net10.0;net48</TargetFrameworks>
+    <LangVersion>14</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ImageFormatter.Signing/ImageFormatter.Signing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../fixtures/signing/**" Exclude="../fixtures/signing/**/*.py" LinkBase="fixtures/signing" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

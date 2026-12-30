@@ -1,0 +1,10 @@
+<Project Sdk="MSTest.Sdk">
+  <PropertyGroup>
+    <TestingExtensionsProfile>None</TestingExtensionsProfile>
+    <IsPackable>false</IsPackable>
+    <AllowPackageDependencies>true</AllowPackageDependencies>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ImageFormatter.AzureBlob/ImageFormatter.AzureBlob.csproj" />
+  </ItemGroup>
+</Project>

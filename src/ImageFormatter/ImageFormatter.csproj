@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Parameters, presets, sources, caching and the processing pipeline behind ImageFormatter.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ImageFormatter.AspNetCore" />
+    <InternalsVisibleTo Include="ImageFormatter.Tests" />
+    <ProjectReference Include="../ImageFormatter.Imaging/ImageFormatter.Imaging.csproj" />
+    <ProjectReference Include="../ImageFormatter.Signing/ImageFormatter.Signing.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,437 @@
+using System.Security.Cryptography;
+using ImageFormatter.Imaging;
+using ImageFormatter.Imaging.Metadata;
+
+namespace ImageFormatter;
+
+internal sealed class ImageSourceException(Exception cause) : IOException("The image source failed. " + cause.Message, cause)
+{
+    internal static IOException WrongLength() => new("The image source stream does not match its declared content length.");
+}
+
+internal enum Failure { None, Missing, Unsupported, Damaged, Limit, Size }
+
+/// <summary>Holds its content in one of three forms: in memory, in the cache, or as the original with its first bytes in Bytes.
+/// The receiver disposes the last two. Hash identifies the content and is null when the source says too little about it.</summary>
+internal sealed record Picture(Failure Failure = Failure.None, ImageFileFormat? Format = null,
+    byte[]? Bytes = null, ImageOriginal? Stream = null, string? Message = null, bool Generated = false) : IAsyncDisposable
+{
+    internal CacheEntry? Stored { get; init; }
+    /// <summary>The cache probably has this picture as a file. Bytes is then null or a substitute for it.</summary>
+    internal bool OnDisk { get; init; }
+    internal string? Hash { get; init; }
+
+    public ValueTask DisposeAsync()
+    {
+        Stored?.Dispose();
+        return Stream?.DisposeAsync() ?? default;
+    }
+}
+
+internal interface IResultStorage
+{
+    public Task<CacheEntry?> ReadAsync(CacheKey key, CancellationToken token);
+    public Task StoreAsync(CacheKey key, ImageFileFormat format, byte[] content, Func<bool> current);
+    /// <summary>The result tells whether nothing was removed since this call, by this process or another.</summary>
+    public Task<Func<bool>> WatchAsync();
+}
+
+internal sealed class ResultStorage(DiskCache cache) : IResultStorage
+{
+    public Task<CacheEntry?> ReadAsync(CacheKey key, CancellationToken token) => cache.ReadAsync(key, token);
+    public Task StoreAsync(CacheKey key, ImageFileFormat format, byte[] content, Func<bool> current) =>
+        cache.StoreAsync(key, format, content, current);
+    public Task<Func<bool>> WatchAsync() => Task.Run(cache.Watch);
+}
+
+internal sealed class ImageService(ImageFormatterOptions options, ImageRequestParser parser,
+    IResultStorage cache, IConversion conversion, Action<CacheKey, Picture, TimeSpan> made,
+    Action backlog, TimeSpan? patience = null) : IDisposable
+{
+    private readonly Dictionary<CacheKey, Job> _jobs = [];
+    private readonly Lock _sync = new();
+    private readonly Dictionary<IImageSource, SemaphoreSlim> _reads = new(ReferenceEqualityComparer.Instance);
+    private readonly SemaphoreSlim _slots = new(options.MaxParallelResizes ?? int.MaxValue);
+    private readonly SemaphoreSlim _writes = new(options.MaxPendingCacheWrites);
+    private readonly CountdownEvent _running = new(1);
+    private long? _lastWarning;
+    private int _version;
+
+    /// <summary>Time to store a large result before it is served from memory after all.</summary>
+    internal TimeSpan StoreLimit { get; init; } = TimeSpan.FromSeconds(1);
+
+    private sealed class Job(int version) : IDisposable
+    {
+        internal readonly int Version = version;
+        internal readonly CancellationTokenSource Stop = new();
+        internal readonly TaskCompletionSource<Picture> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Visitors;
+        internal Task Cancellation = Task.CompletedTask;
+        public void Dispose() => Stop.Dispose();
+    }
+
+    public void Dispose()
+    {
+        _running.Signal();
+        if (!_running.Wait(patience ?? Timeout.InfiniteTimeSpan))
+        {
+            // A source that ignores cancellation still uses these.
+            return;
+        }
+        _running.Dispose();
+        foreach (var reads in _reads.Values)
+        {
+            reads.Dispose();
+        }
+        _slots.Dispose();
+        _writes.Dispose();
+    }
+
+    /// <summary>Keeps the jobs of this moment from storing their result or sharing it with later visitors.</summary>
+    internal void Expire() => Interlocked.Increment(ref _version);
+
+    internal Task<Picture> GetAsync(IImageSource source, string path, CacheKey key, ImageRequest request,
+        CancellationToken token) => request.IsOriginal
+            ? FromSourceAsync(() => StreamAsync(source, path, key, token), token)
+            : ShareAsync(key, ct => ResizeAsync(source, path, request, ct), token);
+
+    internal Task<Picture> GetOrCreateAsync(CacheKey key, Func<CancellationToken, Task<Picture>> create,
+        CancellationToken token) => ShareAsync(key, async ct =>
+        {
+            await _slots.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                return await create(ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _slots.Release();
+            }
+        }, token);
+
+    private async Task<Picture> ShareAsync(CacheKey key, Func<CancellationToken, Task<Picture>> create,
+        CancellationToken token)
+    {
+        while (true)
+        {
+            var result = await JoinAsync(key, create, token).ConfigureAwait(false);
+            if (!result.OnDisk)
+            {
+                return result;
+            }
+            // Visitors receive at their own pace, so each opens the file for itself.
+            if (await cache.ReadAsync(key, token).ConfigureAwait(false) is { } entry)
+            {
+                return new(Format: entry.Format, Bytes: entry.Bytes) { Hash = entry.Hash, Stored = entry };
+            }
+            if (result.Bytes != null)
+            {
+                return result;
+            }
+        }
+    }
+
+    private async Task<Picture> JoinAsync(CacheKey key, Func<CancellationToken, Task<Picture>> create,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Job job;
+        bool start;
+        lock (_sync)
+        {
+            int version = Volatile.Read(ref _version);
+            start = !_jobs.TryGetValue(key, out var current) || current.Version != version ||
+                current.Result.Task.IsFaulted || current.Result.Task.IsCanceled;
+            job = start ? new(version) : current!;
+            if (start)
+            {
+                _running.AddCount();
+                _jobs[key] = job;
+            }
+            job.Visitors++;
+        }
+        if (start)
+        {
+            _ = RunAsync(job, key, create);
+        }
+        try
+        {
+            return await job.Result.Task.WaitAsync(token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_sync)
+            {
+                if (--job.Visitors == 0 && !job.Result.Task.IsCompleted)
+                {
+                    if (_jobs.GetValueOrDefault(key) == job)
+                    {
+                        _jobs.Remove(key);
+                    }
+                    job.Cancellation = job.Stop.CancelAsync();
+                }
+            }
+        }
+    }
+
+    private async Task RunAsync(Job job, CacheKey key, Func<CancellationToken, Task<Picture>> create)
+    {
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        var token = job.Stop.Token;
+        try
+        {
+            using (var hit = await cache.ReadAsync(key, token).ConfigureAwait(false))
+            {
+                if (hit != null)
+                {
+                    job.Result.SetResult(new(Format: hit.Format, Bytes: hit.Bytes) { Hash = hit.Hash, OnDisk = hit.Bytes == null });
+                    return;
+                }
+            }
+
+            var unchanged = await cache.WatchAsync().ConfigureAwait(false);
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var result = await create(token).ConfigureAwait(false);
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+            if (!result.Generated)
+            {
+                job.Result.SetResult(result);
+                return;
+            }
+
+            bool large = options.Cache.Enabled && result.Bytes!.Length > CacheEntry.LargeSize;
+            result = result with { Hash = Convert.ToHexString(SHA256.HashData(result.Bytes!)) };
+            if (!large)
+            {
+                job.Result.SetResult(result);
+            }
+            var storing = options.Cache.Enabled
+                ? StoreAsync(key, result, () => job.Version == Volatile.Read(ref _version) && unchanged()) : Task.CompletedTask;
+            if (large)
+            {
+                await storing.WaitAsync(StoreLimit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                job.Result.SetResult(result with { OnDisk = storing.IsCompletedSuccessfully });
+            }
+            await storing.ConfigureAwait(false);
+            made(key, result, elapsed);
+        }
+        catch (OperationCanceledException ex)
+        {
+            job.Result.TrySetCanceled(ex.CancellationToken);
+        }
+        catch (Exception ex)
+        {
+            job.Result.TrySetException(ex);
+        }
+        finally
+        {
+            lock (_sync)
+            {
+                if (_jobs.GetValueOrDefault(key) == job)
+                {
+                    _jobs.Remove(key);
+                }
+            }
+            await job.Cancellation.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            job.Dispose();
+            _running.Signal();
+        }
+    }
+
+    private async Task StoreAsync(CacheKey key, Picture result, Func<bool> current)
+    {
+        if (!_writes.Wait(0))
+        {
+            lock (_sync)
+            {
+                if (_lastWarning is long previous && System.Diagnostics.Stopwatch.GetElapsedTime(previous) < options.Cache.RetryDelay)
+                {
+                    return;
+                }
+                _lastWarning = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            backlog();
+            return;
+        }
+
+        try
+        {
+            await cache.StoreAsync(key, result.Format!.Value, result.Bytes!, current).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
+    private static async Task<Picture> StreamAsync(IImageSource source, string path, CacheKey key, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var original = await source.OpenAsync(path, token).ConfigureAwait(false);
+        if (original == null)
+        {
+            return new(Failure.Missing);
+        }
+        bool transfer = false;
+        try
+        {
+            byte[] prefix = new byte[12];
+            int read = await original.Content.ReadAtLeastAsync(prefix, prefix.Length, false, token).ConfigureAwait(false);
+            if (original.Length < read)
+            {
+                throw ImageSourceException.WrongLength();
+            }
+            if (Conversion.Recognize(prefix.AsSpan(0, read)) is not { } format)
+            {
+                return new(Failure.Unsupported);
+            }
+            transfer = true;
+            return new(Format: format, Bytes: read == prefix.Length ? prefix : prefix[..read], Stream: original)
+            {
+                Hash = original.LastModified is { } time
+                    ? CacheKey.Hash(FormattableString.Invariant($"{key.Result}:{time.UtcTicks}:{original.Length}")) : null
+            };
+        }
+        finally
+        {
+            if (!transfer)
+            {
+                await original.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task<T> FromSourceAsync<T>(Func<Task<T>> read, CancellationToken token)
+    {
+        try
+        {
+            return await read().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested)
+        {
+            throw new ImageSourceException(ex);
+        }
+    }
+
+    private readonly record struct Input(byte[]? Data, int Length, Failure Failure = Failure.None);
+
+    private async Task<Picture> ResizeAsync(IImageSource source, string path, ImageRequest request, CancellationToken token)
+    {
+        Input input;
+        SemaphoreSlim reads;
+        lock (_sync)
+        {
+            if (!_reads.TryGetValue(source, out reads!))
+            {
+                _reads.Add(source, reads = new(options.MaxParallelReads ?? int.MaxValue));
+            }
+        }
+        await reads.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            input = await FromSourceAsync(() => ReadAsync(source, path, token), token).ConfigureAwait(false);
+            if (input.Failure != Failure.None)
+            {
+                return new(input.Failure);
+            }
+            await _slots.WaitAsync(token).ConfigureAwait(false);
+        }
+        finally
+        {
+            reads.Release();
+        }
+        try
+        {
+            var data = input.Data!;
+            return Process(data.AsMemory(0, input.Length), request, token, data.Length == input.Length ? data : null);
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    private async Task<Input> ReadAsync(IImageSource source, string path, CancellationToken token)
+    {
+        await using var original = await source.OpenAsync(path, token).ConfigureAwait(false);
+        if (original == null)
+        {
+            return new(null, 0, Failure.Missing);
+        }
+
+        int limit = (int)Math.Min(options.MaxSourceBytes ?? long.MaxValue, Array.MaxLength);
+        if (original.Length is long length)
+        {
+            if (length < 0)
+            {
+                throw new IOException("The image source declared a negative content length.");
+            }
+            if (length > limit)
+            {
+                return new(null, 0, Failure.Limit);
+            }
+            byte[] data = new byte[length];
+            int read = await original.Content.ReadAtLeastAsync(data, data.Length, false, token).ConfigureAwait(false);
+            if (read != length || await original.Content.ReadAsync(new byte[1], token).ConfigureAwait(false) != 0)
+            {
+                throw ImageSourceException.WrongLength();
+            }
+            return new(data, read);
+        }
+
+        using var buffer = new MemoryStream();
+        while (buffer.Length < limit)
+        {
+            token.ThrowIfCancellationRequested();
+            int offset = (int)buffer.Length;
+            int size = Math.Min(65536, limit - offset);
+            if (buffer.Capacity < offset + size)
+            {
+                buffer.Capacity = (int)Math.Min(limit, Math.Max(offset + size, 2L * buffer.Capacity));
+            }
+            buffer.SetLength(offset + size);
+            int read = await original.Content.ReadAsync(buffer.GetBuffer().AsMemory(offset, size), token).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return new(buffer.GetBuffer(), offset);
+            }
+            buffer.SetLength(offset + read);
+        }
+        return new(null, 0, Failure.Limit);
+    }
+
+    private Picture Process(ReadOnlyMemory<byte> data, ImageRequest request, CancellationToken token, byte[]? owned = null)
+    {
+        try
+        {
+            if (conversion.Read(data, token) is not { } info)
+            {
+                return new(Failure.Unsupported);
+            }
+            long pixels = (long)info.Width * info.Height;
+            if (pixels > options.MaxSourcePixels)
+            {
+                return new(Failure.Limit);
+            }
+            if (!parser.TryGetOutput(request, info.Width, info.Height, info.Format, out var layout, out var error))
+            {
+                return new(Failure.Size, Message: error.Message);
+            }
+            if (layout.IsOriginal && PlainImage.Matches(data.Span))
+            {
+                return new(Format: info.Format, Bytes: owned ?? data.ToArray(), Generated: true);
+            }
+            if (layout.Format == ImageFileFormat.Gif && info.Frames > 1 && (info.Frames > options.MaxAnimationFrames ||
+                Math.Max(pixels, (long)layout.Width * layout.Height) > options.MaxAnimationPixels / info.Frames))
+            {
+                return new(Failure.Limit);
+            }
+            var bytes = conversion.Encode(data, request, layout, token);
+            return bytes == null ? new(Failure.Unsupported) : new(Format: layout.Format, Bytes: bytes, Generated: true);
+        }
+        catch (InvalidImageException)
+        {
+            return new(Failure.Damaged);
+        }
+    }
+}

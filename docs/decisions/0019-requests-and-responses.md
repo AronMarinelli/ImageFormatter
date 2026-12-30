@@ -1,0 +1,159 @@
+# 0019. Share a resize through cache publication
+
+Status: accepted.
+
+## Hosting
+
+Call AddImageFormatter on the service collection. The optional first argument
+selects a configuration section. Otherwise the section is ImageFormatter.
+The delegates run after strict binding, also when AddImageFormatter is called
+more than once. AddFolder takes a content-root-relative
+or absolute directory and replaces the folder of a settings file for that prefix. AddSource accepts an IImageSource or a factory receiving
+the root service provider. Sources must support concurrent reads. Register
+dependencies with the host for disposal. Call UseImageFormatter before static
+files. Restart to pick up configuration changes.
+
+The adapter checks the whole configuration tree against generated property
+metadata before binding. This supersedes 0010 for empty presets and malformed
+values. Each preset must supply at least one parameter. The .NET 10 JSON
+provider exposes both null and an empty object as null, and an empty array
+as an empty string. Reject these for scalar options. Omit an option to keep
+its default. Use a positive number for a numeric limit or the string
+`"unlimited"` to disable a nullable limit. For example,
+
+```json
+{
+  "ImageFormatter": {
+    "MaxSourceBytes": "unlimited",
+    "MaxParallelReads": 4,
+    "Cache": { "MaxAge": "unlimited" }
+  }
+}
+```
+
+Refuse a duration without a colon, because the binder reads 30 as thirty days.
+In code assign null to the corresponding property. The adapter translates
+the explicit marker in a private snapshot, leaving host configuration intact.
+SigningKeys takes a nonempty array when supplied. Omit it to use no keys.
+
+Only GET and HEAD under registered prefixes enter the pipeline. Sign the
+incoming target including PathBase. ExceptBarePreset exempts exactly one
+nonempty preset pair, including a renamed parameter. MissingImagePath is a
+decoded, application-relative rooted path without a query. This keeps redirects
+on the application and lets it sign the replacement query. The replacement can
+fall back to the placeholder or the next middleware. Compare the replacement
+path exactly because the source can distinguish filename case.
+
+Use the canonical source address of 0013 and effective settings of 0010.
+Compare a validator weakly (RFC 9110 sections 8.8.3 and 13.1.2) with the ETag
+of the picture that would be sent, never with the address. Ignore the wildcard
+validator.
+
+Pass on an original in the right size and format only when it holds nothing
+but the picture: no metadata, colour profile, second picture, thumbnail or
+trailing data. Compare the length of each record with its fields, because text
+can hide in a longer one. Text inside the compressed picture itself stays
+unnoticed: no program puts it there, and only decoding would tell. Everything
+else is encoded, so a preset that limits the size
+cannot reveal a location that it removes from larger pictures. Store both.
+Such an original is not decoded: a damaged one is passed on as it is, like a
+bare request. Decoding it only to look for damage would cost far more than sending it.
+
+Let cancellation leave the middleware. The timeout middleware of the host
+cancels the same token as a departing visitor and turns the exception into its
+own response. Swallowing it gave an empty 200.
+
+A bare request reads up to twelve bytes, enough to distinguish all supported
+signatures including RIFF with a WEBP form type. Replay that prefix and copy
+the stream without decoding or imposing generation limits. Omit Content-Length
+when the source does not know it. When it does, hold back the last byte of the
+response until the source has ended exactly there. A client and every cache on
+the way then see an incomplete transfer when the source was longer or shorter,
+and never a complete picture with missing data.
+
+For processing, allocate a known-length input once after checking its size.
+An unknown-length input at the exact byte ceiling cannot be distinguished from
+an overrun without reading one byte too far. Refuse it. A known length can
+equal the limit. Bad headers during processing and source limits produce 422,
+illegal output sizes 400.
+For a declared length, verify EOF with a one-byte probe even at the ceiling.
+A mismatch is a source failure. Log the exception and return a generic 500
+with no-store and no validator. If a streamed response has already started,
+abort the transfer because headers and status can no longer be changed.
+
+Names of presets and aliases may consist of digits. Configuration providers
+store an array as an object with the names 0, 1, 2 and so on, so exactly that
+sequence is refused where named entries belong.
+
+## Work and ownership
+
+One job owns a cancellation token per result. Each visitor waits with a
+separate token. The last departure before completion removes
+the job under a lock before cancelling it, so a new arrival can retry.
+Cache misses independently queue for a read slot of their source, so a source
+that hangs does not delay another. MaxParallelReads defaults
+to four so network reads can overlap on a single processor. At 32 MiB per
+original this bounds the read stage to 128 MiB of compressed input per source,
+including completed reads awaiting CPU time. Dispose the source and acquire the resize
+slot before releasing the read slot. Active conversions have their own
+input and working memory budgets. Drawings only need the resize queue.
+A slow cache lookup delays only its own key. Bare streams bypass both queues.
+
+Release the processing slot and publish immutable bytes before reporting
+the result or writing to disk, except for the large results of 0013. Keep the job available by key through publication
+to disk, even if all visitors disconnect. On shutdown wait for outstanding
+jobs before disposing the cache, for at most the shutdown timeout of the host. Limit pending writes to four by default,
+enough to absorb a burst from four parallel visitors while bounding the
+number of encoded buffers held for a slow disk. When full, skip storage and
+warn at most once per Cache.RetryDelay.
+
+Placeholder jobs use the same queue and storage, in a namespace outside
+rooted source paths. Key by the canvas size, format, effective RGBA colours,
+encoder options and text. Results of originals carry the same encoder options
+in their key, so changing one does not serve files made with the former value.
+A cached drawing remains a 404 with no-store to visitors.
+
+## Host defaults
+
+- 32 MiB admits large camera originals including the 15 MB workload and
+  bounds compressed data per job. 64 million pixels admits
+  48 to 50 MP photographs with headroom. One full plane then costs about
+  61 MiB. The independent working budget can still reject complex images.
+- 400 MiB of working space allows four full planes at that scale next to four
+  planes of the largest default result, or the coefficients of a progressive
+  photograph of that size. 128 JPEG scans
+  allows repeated progressive refinements while bounding repeated passes.
+  Lossless and transparent WebP reserve 96 bytes per pixel of the result
+  (0017), so this admits 2048 by 2048 there.
+- MaxSourcePixels applies to each frame. Only GIF to GIF reads more than one.
+  For those, MaxAnimationPixels bounds the sum over all frames of the larger
+  of original and result, because enlarging a small animation costs as much as
+  reading a large one. 256 million admits 533 frames of 800 by 600 and takes
+  on the order of ten to twenty seconds of one processor. MaxAnimationFrames
+  defaults to 1000 to bound the work per frame even for tiny frames.
+- MaxProfileBytes defaults to 4 MiB. Profiles of printing presses with several
+  large tables are around half of that. A larger profile is ignored, as is a
+  damaged one.
+- Effort defaults to Fast. Thorough saves around one percent on lossy WebP and
+  can take twice as long. GIF has no such choice. GifDithering defaults to true
+  because photographs show bands without it. GifAlphaThreshold 128 is the
+  midpoint. These limits and the source and parallelism limits accept null to
+  disable.
+- One active resize per logical processor avoids oversubscribing CPU-bound
+  work. Reduce this on memory-constrained hosts. This is a per-job budget,
+  not a process memory ceiling.
+- WebP and JPEG encoder quality defaults are 75, matching the measured
+  operating points in 0004 and 0015. Change the request key version when
+  changing either fallback. Hosts override them through Defaults.
+  Unchanged files bypass encoding. A translucent background on JPEG is blended
+  over white.
+- A 640 by 480 placeholder gives a 4:3 canvas when dimensions are absent.
+  Grey #666 on #eee gives distinct neutral foreground and background.
+  Encode it as lossless WebP, which suits flat colours and letters, unless the
+  working budget is too small for that. Do not dither it in a GIF.
+- Remember up to 4096 damaged original digests per application before
+  resetting the warning set. This bounds retained text to roughly half a
+  MiB plus collection overhead. Cache warnings follow the retry policy of 0013.
+
+Run the local sample with `dotnet run --project samples/Local`. The adjacent
+pictures.py generated the three included JPEGs.

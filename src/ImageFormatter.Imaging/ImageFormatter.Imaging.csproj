@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The JPEG, PNG, GIF and WebP codecs and the resizer behind ImageFormatter, in managed code. Has no public API of its own yet. Install ImageFormatter.AspNetCore.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ImageFormatter" />
+    <InternalsVisibleTo Include="ImageFormatter.Imaging.Tests" />
+    <InternalsVisibleTo Include="ImageFormatter.Tests" />
+    <InternalsVisibleTo Include="ImageFormatter.Benchmarks" />
+  </ItemGroup>
+</Project>

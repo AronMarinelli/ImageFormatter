@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ImageFormatter.AspNetCore/ImageFormatter.AspNetCore.csproj" />
+  </ItemGroup>
+</Project>

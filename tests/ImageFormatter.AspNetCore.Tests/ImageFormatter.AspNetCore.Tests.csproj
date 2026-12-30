@@ -1,0 +1,13 @@
+<Project Sdk="MSTest.Sdk">
+  <PropertyGroup>
+    <TestingExtensionsProfile>None</TestingExtensionsProfile>
+    <IsPackable>false</IsPackable>
+    <AllowPackageDependencies>true</AllowPackageDependencies>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../samples/Local/pictures/dawn.jpg" Link="dawn.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/color/6.jpg" Link="orientation.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <ProjectReference Include="../../src/ImageFormatter.AspNetCore/ImageFormatter.AspNetCore.csproj" />
+  </ItemGroup>
+</Project>

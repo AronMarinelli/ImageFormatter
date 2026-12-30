@@ -1,0 +1,188 @@
+namespace ImageFormatter;
+
+/// <summary>For nullable limits, use null in code or the string "unlimited" in configuration.
+/// Omit a setting to keep its default. JSON null and empty objects are rejected for scalar settings.</summary>
+public sealed class ImageFormatterOptions
+{
+    /// <summary>Maximum original bytes for processing, initially 32 MiB. Null disables the limit.
+    /// Excess or an unknown length reaching this ceiling gives 422. Bare originals stream without limits.</summary>
+    public long? MaxSourceBytes { get; set; } = 32L << 20;
+    /// <summary>Maximum pixels of the original for processing, per frame, initially 64 million. Null disables the limit. Excess gives 422.</summary>
+    public long? MaxSourcePixels { get; set; } = 64_000_000;
+    /// <summary>Maximum pixels across all frames of an animated result, initially 256 million. Counts the larger of source and
+    /// result for each frame. Null disables the limit. Excess gives 422.</summary>
+    public long? MaxAnimationPixels { get; set; } = 256_000_000;
+    /// <summary>Working bytes per stage of a job, initially 400 MiB. Lossless and transparent WebP need 96 per pixel of the result.
+    /// Null disables the limit. Excess gives 422.</summary>
+    public long? MaxWorkingBytes { get; set; } = 400L << 20;
+    /// <summary>Maximum JPEG scans per decode, initially 128. Null disables the limit. Excess gives 422.</summary>
+    public int? MaxJpegScans { get; set; } = 128;
+    /// <summary>Maximum frames of an animated result, initially 1000. Null disables the limit. Excess gives 422.</summary>
+    public int? MaxAnimationFrames { get; set; } = 1000;
+    /// <summary>Maximum expanded bytes of an embedded colour profile, initially 4 MiB. Null disables the limit. A larger profile is ignored.</summary>
+    public int? MaxProfileBytes { get; set; } = 4 << 20;
+    /// <summary>Concurrent reads for processing from each source, initially four. Excess reads wait. Null disables the limit.</summary>
+    public int? MaxParallelReads { get; set; } = 4;
+    /// <summary>Concurrent resizes and placeholder drawings, initially the logical processor count. Additional jobs wait. Null disables the limit.</summary>
+    public int? MaxParallelResizes { get; set; } = Environment.ProcessorCount;
+    /// <summary>Maximum results writing or waiting to write to disk, initially four. Excess results are served without storage.</summary>
+    public int MaxPendingCacheWrites { get; set; } = 4;
+    /// <summary>Fast by default. Thorough makes slightly smaller files and takes longer.</summary>
+    public EncodingEffort Effort { get; set; } = EncodingEffort.Fast;
+    /// <summary>Imitate colours missing from a GIF palette with patterns. True by default.</summary>
+    public bool GifDithering { get; set; } = true;
+    /// <summary>Alpha from 1 to 255 at which a GIF pixel becomes visible, initially 128.</summary>
+    public byte GifAlphaThreshold { get; set; } = 128;
+    /// <summary>Cache-Control for successful pictures and 304 responses. Null (the default) omits it.</summary>
+    public string? CacheControl { get; set; }
+    /// <summary>Files that are not JPEG, PNG, GIF or WebP give 404 by default, also without parameters.
+    /// PassThrough delegates to the next middleware.</summary>
+    public UnsupportedFilePolicy UnsupportedFiles { get; set; }
+    /// <summary>Rooted local replacement path without a query. Null (the default) skips redirection.</summary>
+    public string? MissingImagePath { get; set; }
+    /// <summary>Optional 404 picture used when no replacement is available. Disabled by default.</summary>
+    public PlaceholderOptions Placeholder { get; } = new();
+    /// <summary>Off by default. Missing required or invalid signatures give 403. ExceptBarePreset permits a single preset pair.</summary>
+    public SignatureMode Signatures { get; set; }
+    /// <summary>Base64 keys of at least 32 bytes each. Initially empty. The first signs redirects and all verify.</summary>
+    public string[] SigningKeys { get; set; } = [];
+    /// <summary>Rooted URL prefixes mapped to absolute or content-root-relative directories. Initially empty.</summary>
+    public IDictionary<string, string> Folders { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Local disk cache, enabled by default. Storage failures do not fail a response.</summary>
+    public ImageCacheOptions Cache { get; } = new();
+
+    /// <summary>Maximum generated width in pixels, initially 4096. Null disables the host limit. Excess gives 400.</summary>
+    public int? MaxOutputWidth { get; set; } = 4096;
+
+    /// <summary>Maximum generated height in pixels, initially 4096. Null disables the host limit. Excess gives 400.</summary>
+    public int? MaxOutputHeight { get; set; } = 4096;
+
+    /// <summary>Fallback settings for requests that supply at least one value.</summary>
+    public ImagePreset Defaults { get; } = new();
+
+    /// <summary>Initially empty. Each preset must supply a parameter. Names ignore case and JSON names cannot contain colon.</summary>
+    public IDictionary<string, ImagePreset> Presets { get; } = new Dictionary<string, ImagePreset>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Defaults to All. Disallowed parameters give 403. Use comma-separated names in a settings file.</summary>
+    public ImageParameters AllowedParameters { get; set; } = ImageParameters.All;
+
+    /// <summary>Initially empty. Additional ASCII query names mapped to individual parameters.</summary>
+    public IDictionary<string, ImageParameters> Aliases { get; } = new Dictionary<string, ImageParameters>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Initially empty. Individual parameters mapped to replacement ASCII query names.</summary>
+    public IDictionary<ImageParameters, string> Names { get; } = new Dictionary<ImageParameters, string>();
+
+    /// <summary>Replaces an equal alias, such as one from a settings file.</summary>
+    /// <exception cref="ArgumentException">The parameter is not a single known flag.</exception>
+    /// <exception cref="ArgumentNullException">The alias is null.</exception>
+    public void AddAlias(ImageParameters parameter, string alias)
+    {
+        ValidateParameter(parameter, nameof(parameter));
+        ArgumentNullException.ThrowIfNull(alias);
+        GiveWay(alias);
+        Aliases[alias] = parameter;
+    }
+
+    /// <summary>Overrides an earlier replacement, such as one from a settings file.</summary>
+    /// <exception cref="ArgumentException">The parameter is not a single known flag.</exception>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    public void ReplaceName(ImageParameters parameter, string name)
+    {
+        ValidateParameter(parameter, nameof(parameter));
+        ArgumentNullException.ThrowIfNull(name);
+        GiveWay(name);
+        Names[parameter] = name;
+    }
+
+    private readonly HashSet<string> _fromSettings = [];
+
+    /// <summary>What is present now comes from the settings file, so code that uses the same name wins. A name that the code itself
+    /// uses twice stays an error.</summary>
+    internal void EndSettings()
+    {
+        _fromSettings.UnionWith(Aliases.Keys.Concat(Names.Values).Select(ImageRequestParser.Normalize));
+    }
+
+    private void GiveWay(string name)
+    {
+        name = ImageRequestParser.Normalize(name);
+        if (_fromSettings.Remove(name))
+        {
+            foreach (var alias in Aliases.Keys.Where(alias => ImageRequestParser.Normalize(alias) == name).ToArray())
+            {
+                Aliases.Remove(alias);
+            }
+            foreach (var (parameter, _) in Names.Where(entry => ImageRequestParser.Normalize(entry.Value) == name).ToArray())
+            {
+                Names.Remove(parameter);
+            }
+        }
+    }
+
+    internal static void ValidateParameter(ImageParameters parameter, string entry)
+    {
+        if ((parameter & ~ImageParameters.All) != 0 || !int.IsPow2((int)parameter))
+        {
+            throw new ArgumentException($"Expected one known parameter, got '{parameter}'.", entry);
+        }
+    }
+}
+
+[Flags]
+public enum ImageParameters
+{
+    None = 0,
+    Preset = 1 << 0,
+    Width = 1 << 1,
+    Height = 1 << 2,
+    MaxWidth = 1 << 3,
+    MaxHeight = 1 << 4,
+    Fit = 1 << 5,
+    Enlarge = 1 << 6,
+    Background = 1 << 7,
+    Format = 1 << 8,
+    Quality = 1 << 9,
+    JpegQuality = 1 << 10,
+    WebPQuality = 1 << 11,
+    Lossless = 1 << 12,
+    All = Preset | Width | Height | MaxWidth | MaxHeight | Fit | Enlarge | Background |
+        Format | Quality | JpegQuality | WebPQuality | Lossless
+}
+
+/// <summary>Null values inherit from defaults, then from the source or encoder where applicable.</summary>
+public sealed class ImagePreset
+{
+    /// <summary>Positive target width in pixels. Alone it determines height by aspect ratio.</summary>
+    public int? Width { get; set; }
+    /// <summary>Positive target height in pixels. Alone it determines width by aspect ratio.</summary>
+    public int? Height { get; set; }
+    /// <summary>Positive upper bound in pixels, otherwise unbounded by this preset.</summary>
+    public int? MaxWidth { get; set; }
+    /// <summary>Positive upper bound in pixels, otherwise unbounded by this preset.</summary>
+    public int? MaxHeight { get; set; }
+    /// <summary>Defaults to Contain.</summary>
+    public ImageFit? Fit { get; set; }
+    /// <summary>Defaults to false.</summary>
+    public bool? Enlarge { get; set; }
+    /// <summary>CSS name or RGB, RRGGBB or RRGGBBAA hex with optional #. Defaults to transparent, white for JPEG.</summary>
+    public string? Background { get; set; }
+    /// <summary>Defaults to the source format.</summary>
+    public ImageFileFormat? Format { get; set; }
+    /// <summary>Lossy quality from 0 to 100 inclusive. Defaults to the encoder setting.</summary>
+    public int? Quality { get; set; }
+    /// <summary>JPEG quality from 0 to 100 inclusive. Overrides Quality at this level. Encoder default is 75.</summary>
+    public int? JpegQuality { get; set; }
+    /// <summary>WebP quality from 0 to 100 inclusive. Overrides Quality at this level. Encoder default is 75.</summary>
+    public int? WebPQuality { get; set; }
+    /// <summary>Lossless WebP encoding. Defaults to false.</summary>
+    public bool? Lossless { get; set; }
+}
+
+// The configuration binder combines comma-separated enum names with bitwise OR.
+// Distinct bits keep combinations and zero outside the defined values of both enums.
+public enum ImageFileFormat { Jpeg = 1, Png = 2, Gif = 4, WebP = 8 }
+public enum EncodingEffort { Fast = 1, Thorough = 2 }
+public enum ImageFit { Contain = 1, Inside = 2 }
+internal enum RequestErrorKind { Invalid, NotPermitted }
+internal sealed record RequestError(RequestErrorKind Kind, string Message);

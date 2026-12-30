@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Local/Local.csproj" />
+  </Folder>
+  <Folder Name="/bench/">
+    <Project Path="bench/ImageFormatter.Benchmarks/ImageFormatter.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/ImageFormatter.Imaging/ImageFormatter.Imaging.csproj" />
+    <Project Path="src/ImageFormatter.Signing/ImageFormatter.Signing.csproj" />
+    <Project Path="src/ImageFormatter/ImageFormatter.csproj" />
+    <Project Path="src/ImageFormatter.AspNetCore/ImageFormatter.AspNetCore.csproj" />
+    <Project Path="src/ImageFormatter.AzureBlob/ImageFormatter.AzureBlob.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ImageFormatter.AspNetCore.Tests/ImageFormatter.AspNetCore.Tests.csproj" />
+    <Project Path="tests/ImageFormatter.Tests/ImageFormatter.Tests.csproj" />
+    <Project Path="tests/ImageFormatter.AzureBlob.Tests/ImageFormatter.AzureBlob.Tests.csproj" />
+    <Project Path="tests/ImageFormatter.Imaging.Tests/ImageFormatter.Imaging.Tests.csproj" />
+    <Project Path="tests/ImageFormatter.Signing.Tests/ImageFormatter.Signing.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,17 @@
+<Project>
+  <Target Name="RejectPackageDependencies" BeforeTargets="CollectPackageReferences;CoreCompile" Condition="'$(AllowPackageDependencies)' != 'true'">
+    <ItemGroup>
+      <_ShippedPackageReference Include="@(PackageReference)" Condition="'%(PackageReference.IsImplicitlyDefined)' != 'true'" />
+    </ItemGroup>
+    <Error Condition="'@(_ShippedPackageReference)' != ''"
+           Code="IMF0001"
+           Text="$(MSBuildProjectName) is part of the core, which has no package dependencies; found: @(_ShippedPackageReference). See docs/decisions/0003-package-layout.md." />
+  </Target>
+
+  <!-- The core packages use each other's internals, so only packages of the same version work together. -->
+  <Target Name="RequireSameVersion" AfterTargets="_GetProjectReferenceVersions" Condition="'$(AllowPackageDependencies)' != 'true'">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="MSTest.Sdk">
+  <PropertyGroup>
+    <TestingExtensionsProfile>None</TestingExtensionsProfile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ImageFormatter.Imaging/ImageFormatter.Imaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../fixtures/**" Exclude="../fixtures/**/*.py" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
