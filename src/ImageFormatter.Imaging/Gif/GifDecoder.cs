@@ -61,7 +61,7 @@ internal sealed class GifDecoder : IDisposable
     {
         if (!valid)
         {
-            throw new InvalidImageException("Malformed GIF or GIF limit exceeded.");
+            throw new InvalidImageException("Malformed GIF.");
         }
     }
 
@@ -69,8 +69,9 @@ internal sealed class GifDecoder : IDisposable
     {
         long stride = (Width + Plane.StrideAlignment - 1) / Plane.StrideAlignment * Plane.StrideAlignment;
         long length = stride * Height;
-        Require(length > 0 && length <= Array.MaxLength && length * 4 * copies <= _limits.MaximumWorkingBytes &&
-            (long)Width * Height <= _pixels && _frames < _limits.MaximumFrames);
+        Require(length > 0);
+        InvalidImageException.RequireLimit((long)Width * Height <= _pixels && _frames < _limits.MaximumFrames);
+        InvalidImageException.RequireMemory(length <= Array.MaxLength && length * 4 * copies <= _limits.MaximumWorkingBytes);
     }
 
     private ReadOnlyMemory<byte> Take(int length)
@@ -225,7 +226,8 @@ internal sealed class GifDecoder : IDisposable
         }
         CheckCanvas(_disposal == 3 ? 2 : 1);
         long area = (long)_area.Width * _area.Height;
-        Require(area > 0 && area <= _work);
+        Require(area > 0);
+        InvalidImageException.RequireLimit(area <= _work);
         _work -= area;
         _pixels -= (long)Width * Height;
         _frames++;
@@ -325,7 +327,7 @@ internal sealed class GifDecoder : IDisposable
             {
                 _token.ThrowIfCancellationRequested();
             }
-            Require(_work > 0);
+            InvalidImageException.RequireLimit(_work > 0);
             _work--;
             int code = bits & ((1 << size) - 1);
             bits >>= size;

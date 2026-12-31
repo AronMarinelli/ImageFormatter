@@ -70,14 +70,14 @@ internal static partial class Composition
         if (source.Alpha != null) { live += (long)source.Alpha.Stride * source.Height; }
         bool weighted = !opaque && (w != source.Width || h != source.Height);
         bool transpose = (long)w * source.Height > (long)h * source.Width;
-        Require(live <= budget);
+        InvalidImageException.RequireMemory(live <= budget);
         Axis? horizontal = null, vertical = null;
         if (weighted)
         {
             int channels = source.ColorPlanes.Length + 1;
             horizontal = new(source.Width, w);
             vertical = new(source.Height, h);
-            Require(Math.Max(w, source.Width) <= Array.MaxLength / (sizeof(double) * channels) &&
+            InvalidImageException.RequireMemory(Math.Max(w, source.Width) <= Array.MaxLength / (sizeof(double) * channels) &&
                 live + CoverageResizer.WorkingBytes(source.Width, source.Height, w, channels, vertical.Support, transpose) <= budget);
         }
         var planes = new Plane[source.ColorPlanes.Length];

@@ -105,8 +105,8 @@ row of accumulators when the vertical pass comes first. The filter tables
 are linear in the sums of side lengths. Rotation, colour conversion and
 composition retain a constant number of target planes. GIF retains a
 bounded number of canvases independent of frame count. Lossless WebP
-checks 2 MiB plus 96 bytes per output pixel. VP8 with alpha also buffers
-one compressed frame. See decisions 0004, 0006 and 0011–0017 for codec
+checks 2 MiB plus 96 bytes per output pixel. VP8 with alpha checks 6 MiB
+plus 6 bytes per output pixel and also buffers one compressed frame. See decisions 0004, 0006 and 0011–0017 for codec
 storage. Pool retention, fixed tables, runtime and writer growth are extra.
 
 Fresh processes converting one 4000×3000 source to 410×308 uncompressed

@@ -41,10 +41,8 @@ internal static class ImageColor
             {
                 live += (long)source.Alpha.Stride * height;
             }
-            if (live > maximumWorkingBytes || bytes > Array.MaxLength || (!full && 3 * bytes > maximumWorkingBytes - live))
-            {
-                throw new InvalidImageException("Colour conversion exceeds the working limit.");
-            }
+            InvalidImageException.RequireMemory(live <= maximumWorkingBytes && bytes <= Array.MaxLength &&
+                (full || 3 * bytes <= maximumWorkingBytes - live));
             if (full && source.ColorModel == ColorModel.Rgb && (transform == null || transform.IsSrgb))
             {
                 complete = reuse = true;

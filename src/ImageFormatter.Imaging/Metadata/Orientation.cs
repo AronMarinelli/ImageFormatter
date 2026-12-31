@@ -74,10 +74,7 @@ internal readonly record struct Orientation
             {
                 live += (long)plane.Stride * plane.Height;
             }
-            if (live > maximumWorkingBytes)
-            {
-                throw new InvalidImageException("Orientation exceeds the working limit.");
-            }
+            InvalidImageException.RequireMemory(live <= maximumWorkingBytes);
             if (_value <= 1)
             {
                 return image;
@@ -120,10 +117,7 @@ internal readonly record struct Orientation
             if (w != h)
             {
                 long bytes = ((h + 63L) & ~63L) * w;
-                if (bytes > Array.MaxLength || bytes > limit - live)
-                {
-                    throw new InvalidImageException("Transposed plane exceeds capacity.");
-                }
+                InvalidImageException.RequireMemory(bytes <= Array.MaxLength && bytes <= limit - live);
                 token.ThrowIfCancellationRequested();
                 var result = new Plane(h, w);
                 try

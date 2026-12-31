@@ -51,10 +51,6 @@ tiles by least squares through the origin. Quantize slopes in eighths
 to reduce variation in the side image. Vector scoring, prediction and
 colour subtraction operate on four pixels at a time and use scalar tails.
 
-Fast tests raw alpha and lossless alpha with no filter or horizontal
-filter. Thorough also tests vertical and gradient filters. Raw wins ties.
-The ALPH stream omits the lossless image header.
-
 ## References and codes
 
 Use the bounded chain and one-step lazy match of RFC 1951 section 4
@@ -122,6 +118,74 @@ is assigned during parsing, including explicit empty matches at the
 last two positions. A cancelled write can leave partial output.
 The runtime allocator, scheduling and caller's buffer writer remain
 outside the encoder's control.
+
+## Separate transparency
+
+The transparency next to a lossy picture is one byte per pixel. It first went
+through the encoder above as a picture of four bytes per pixel, with its
+reservation of 96 bytes per pixel. A result of 3200×2400 then did not fit the
+default working budget, and took several times as long as an opaque one.
+
+AlphaEncoder therefore writes this plane by itself, with only the parts of the
+format that a single channel can use. The ALPH stream omits the lossless image
+header.
+
+- Up to 16 levels, store palette indices of one, two or four bits. Thorough
+  compares this with the filters below.
+- Otherwise use one of the four filters of RFC 9649 section 2.7.1.2. Compress a
+  sample with each, eight bands of sixteen rows, and take the smallest. Thorough
+  compresses the whole plane with the best two. An estimate from the differences
+  between neighbours was faster but chose badly on soft shadows, up to 20% larger.
+- Store the plane as it is when nothing is smaller.
+
+Search matches as above, over the greatest distance the format allows and with
+at most 32 probes, or 128 for Thorough. A copy of a nearby pixel needs four
+samples and any other eight. These are fixed numbers. As above, no price
+enters the parse. Each pixel earns one probe, or four, so that noise in a few
+levels cannot make the search slow. After 128 places without a match, search
+every second place, and so on up to every eighth.
+
+The working budget is 6 bytes per pixel plus 6 MiB: 1 for the filtered plane, at
+most 2 for matches because one takes eight bytes and covers four samples, 1 for
+the best result and 2 for the next while its pages are joined. The search table
+takes 4 MiB.
+
+Planes of 3200×2400, one run each on a busy machine, against the encoder above:
+
+| Plane | Effort | Bytes | ms | Allocated MB |
+|---|---|---:|---:|---:|
+| Shadow | Fast | 221446 → 260093 | 6752 → 162 | 836 → 14 |
+| Feathered edge | Fast | 384688 → 442192 | 3038 → 455 | 497 → 16 |
+| Feathered edge | Thorough | 384688 → 435662 | 32127 → 1472 | 2590 → 17 |
+| Radial fade | Fast | 223040 → 215287 | 1491 → 274 | 488 → 14 |
+| Radial fade | Thorough | 183121 → 209899 | 27248 → 661 | 2460 → 15 |
+
+Soft fades lose the tile prediction of the encoder above. For the shadow that
+adds 4% to the complete file. Ten kinds of plane at 1500×1000 became 18% smaller
+together with Fast and 2% with Thorough, mostly because a photograph used as
+transparency was stored as it is before. Cut-outs, hair and lettering changed by
+less than 5%. The worst were a radial fade, 33% larger with Fast, and a straight
+gradient, which went from 133 to 595 bytes.
+
+A server that makes several different results of 3200×2400 at once, in a new
+process, with the peak of its memory:
+
+| Picture | At once | Before, slowest | Peak MB | After, slowest | Peak MB | Opaque, slowest | Peak MB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Shadow | 1 | 9.4 s | 411 | 3.2 s | 174 | 2.4 s | 138 |
+| Shadow | 4 | 15.8 s | 1627 | 3.9 s | 443 | 2.8 s | 370 |
+| Shadow | 8 | 21.6 s | 2975 | 4.5 s | 924 | 3.0 s | 680 |
+| Cut-out | 1 | 6.3 s | 377 | 1.8 s | 169 | 1.9 s | 143 |
+| Cut-out | 4 | 7.5 s | 1394 | 3.1 s | 439 | 2.5 s | 350 |
+| Cut-out | 8 | 9.2 s | 2865 | 3.3 s | 927 | 2.5 s | 680 |
+
+The process takes 64 MB before the first request, and the first request includes
+compilation. What transparency still adds in time is resizing a fourth plane
+with weighted colours, and this encoder.
+
+An independent decoder returned every sample of 2092 planes with both efforts:
+widths from 1 to 17, sides up to 16383, from one level to noise, and copies from
+the greatest distance the format allows.
 
 ## Earlier measurements before repeat sampling
 
@@ -225,7 +289,7 @@ graphics corpus also retained its aggregate byte counts in every group.
 
 Run `check.py --alpha` to regenerate the constant-colour 97×73 key
 frame in `slopes.vp8` and independently decode both efforts on four
-alpha slopes. Thorough selects the unfiltered, horizontal, vertical
+alpha planes. Thorough selects the unfiltered, horizontal, vertical
 and gradient methods in that order. Tests in the imaging project
 also check the filter byte and every decoded sample.
 

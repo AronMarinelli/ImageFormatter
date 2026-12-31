@@ -25,7 +25,7 @@ An animated GIF stays animated when the output is GIF. For any other output, and
 | Parameter the host has switched off | 403 |
 | Signature that is missing or wrong where one is required | 403 |
 | Missing image | A redirect to the configured image, or else the next middleware, which ends in a 404 if the host does nothing |
-| Damaged image | 422 with a short message, never a 500 |
+| Damaged image, or one that exceeds a limit or the working memory | 422 with a short message that says which of these it is, never a 500 |
 | Unsupported file | 404 by default; the host can choose pass-through |
 
 Parameter names and path prefixes are not case-sensitive. Unknown parameters are ignored.

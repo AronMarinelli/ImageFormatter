@@ -50,7 +50,7 @@ internal static partial class Composition
         out ImageMetadata metadata)
     {
         token.ThrowIfCancellationRequested();
-        Require(source.Length <= limits.SourceBytes);
+        InvalidImageException.RequireLimit(source.Length <= limits.SourceBytes);
         var data = source.Span;
         metadata = default;
         var profile = scan ? default : limits.Profile;
@@ -106,11 +106,11 @@ internal static partial class Composition
     }
 
     private static void CheckSource(int width, int height, Limits limits) =>
-        Require((long)width * height <= limits.Decode.MaximumPixels);
+        InvalidImageException.RequireLimit((long)width * height <= limits.Decode.MaximumPixels);
 
     private static void Require(bool valid)
     {
-        if (!valid) { throw new InvalidImageException("Invalid image structure or image exceeds limits."); }
+        if (!valid) { throw new InvalidImageException("Invalid image structure."); }
     }
 
     // GIF89a §§18–23. Skip the data sub-blocks without opening the LZW stream. Damage after the start of an image ends the count,
@@ -192,17 +192,16 @@ internal static partial class Composition
         };
         long stride = (width + 63L) & ~63L;
         long budget = limits.Decode.MaximumWorkingBytes;
-        Require(width > 0 && height > 0 && width <= Math.Min(maximum, limits.OutputWidth) &&
-            height <= Math.Min(maximum, limits.OutputHeight) && w > 0 && h > 0 &&
-            x >= 0 && x <= width - w && y >= 0 && y <= height - h &&
-            stride * height <= Math.Min(Array.MaxLength, budget / 4));
+        Require(width > 0 && height > 0 && w > 0 && h > 0 && x >= 0 && x <= width - w && y >= 0 && y <= height - h);
+        InvalidImageException.RequireLimit(width <= Math.Min(maximum, limits.OutputWidth) && height <= Math.Min(maximum, limits.OutputHeight));
+        InvalidImageException.RequireMemory(stride * height <= Math.Min(Array.MaxLength, budget / 4));
         if (output.Format == FileFormat.Png)
         {
-            Require(((4L * width + 63) & ~63L) * 4 <= Math.Min(Array.MaxLength, budget));
+            InvalidImageException.RequireMemory(((4L * width + 63) & ~63L) * 4 <= Math.Min(Array.MaxLength, budget));
         }
         if (output.Format == FileFormat.WebP && output.Lossless)
         {
-            Require(WebPLossless.Fits(width, height, budget));
+            InvalidImageException.RequireMemory(WebPLossless.Fits(width, height, budget));
         }
         var info = Inspect(source, limits, false, token, out var metadata);
         if (info.Format == FileFormat.Unsupported) { return false; }
@@ -211,16 +210,16 @@ internal static partial class Composition
         {
             // PNG permits 31-bit sides. Axis tables and four RGBA scratch rows must fit managed arrays.
             long samples = 4L * Math.Max(info.Width, info.Height) + 2L * Math.Max(w, h);
-            Require(samples <= Array.MaxLength / sizeof(int) && samples * sizeof(int) <= budget);
+            InvalidImageException.RequireMemory(samples <= Array.MaxLength / sizeof(int) && samples * sizeof(int) <= budget);
         }
-        Require(((rw + 63L) & ~63L) * rh <= Math.Min(Array.MaxLength, budget / 4));
+        InvalidImageException.RequireMemory(((rw + 63L) & ~63L) * rh <= Math.Min(Array.MaxLength, budget / 4));
         bool animated = info.Format == FileFormat.Gif && output.Format == FileFormat.Gif;
         using var gif = info.Format == FileFormat.Gif ? new GifDecoder(source, limits.Gif(animated)) : null;
         int? repetitions = null;
         if (animated)
         {
             int frames = GifInfo(source.Span, gif!, token, out repetitions).GifFrames;
-            Require(frames <= limits.Frames && (frames == 1 ||
+            InvalidImageException.RequireLimit(frames <= limits.Frames && (frames == 1 ||
                 Math.Max((long)info.Width * info.Height, (long)width * height) <= limits.AnimationPixels / frames));
         }
         Require(gif == null || gif.MoveNext(token));
@@ -293,7 +292,7 @@ internal static partial class Composition
                 WebPEncoder.EncodeLossy(video, output.Quality, output.Effort, destination, token);
                 return;
             }
-            Require(WebPLossless.Fits(video.Width, video.Height, budget));
+            InvalidImageException.RequireMemory(WebPLossless.FitsAlpha(video.Width, video.Height, budget));
             var frame = new ArrayBufferWriter<byte>();
             using var colors = new PlanarImage(video.Width, video.Height, video.ColorModel, video.ColorPlanes.ToArray());
             WebPEncoder.Encode(colors, output.Quality, output.Effort, frame, Vector128.IsHardwareAccelerated, null,

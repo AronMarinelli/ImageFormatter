@@ -8,21 +8,17 @@ internal static class WebPLossless
     internal static bool Fits(int width, int height, long maxWorkingBytes) =>
         maxWorkingBytes >= 2_097_152 + (96L * width * height);
 
-    private static void Check(int width, int height, long maxWorkingBytes, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        if (width > 16383 || height > 16383 || !Fits(width, height, maxWorkingBytes))
-        {
-            throw new InvalidImageException("WebP dimensions or working memory exceed the limit.");
-        }
-    }
+    internal static bool FitsAlpha(int width, int height, long maxWorkingBytes) =>
+        maxWorkingBytes >= AlphaEncoder.WorkingBytes(width, height);
 
     internal static void Encode(PlanarImage source, bool preserveTransparentRgb, WebPEffort effort,
         long maxWorkingBytes, IBufferWriter<byte> destination, CancellationToken cancellationToken)
     {
         var width = source.Width;
         var height = source.Height;
-        Check(width, height, maxWorkingBytes, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        InvalidImageException.RequireLimit(width <= 16383 && height <= 16383);
+        InvalidImageException.RequireMemory(Fits(width, height, maxWorkingBytes));
         if (source.ColorModel is not (ColorModel.Gray or ColorModel.Rgb))
         {
             throw new InvalidImageException("Lossless WebP needs RGB or gray.");
@@ -66,40 +62,10 @@ internal static class WebPLossless
     internal static byte[] EncodeAlpha(Plane alpha, WebPEffort effort, long maxWorkingBytes,
         CancellationToken cancellationToken)
     {
-        var width = alpha.Width;
-        var height = alpha.Height;
-        Check(width, height, maxWorkingBytes, cancellationToken);
-        var best = GC.AllocateUninitializedArray<byte>(width * height + 1);
-        best[0] = 0;
-        using var buffer = new Plane(4 * width * height, 1);
-        var data = buffer.Row(0);
-        var thorough = effort == WebPEffort.Thorough;
-        for (var filter = 0; filter <= (thorough ? 3 : 1); filter++)
-        {
-            Span<byte> above = default;
-            for (var y = 0; y < height; y++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var row = alpha.Row(y);
-                if (filter == 0) { row.CopyTo(best.AsSpan(1 + y * width)); }
-                for (var x = 0; x < width; x++)
-                {
-                    var estimate = filter == 0 ? 0 : x == 0 ? (y == 0 ? 0 : above[x]) :
-                        y == 0 || filter == 1 ? row[x - 1] : filter == 2 ? above[x] :
-                        Math.Clamp(row[x - 1] + above[x] - above[x - 1], 0, 255);
-                    data[4 * (y * width + x) + 1] = (byte)(row[x] - estimate);
-                }
-                above = row;
-            }
-            var body = Transforms.Compress(data, width, height, thorough, cancellationToken);
-            if (body.Length + 1 < best.Length)
-            {
-                best = GC.AllocateUninitializedArray<byte>(body.Length + 1);
-                best[0] = (byte)(1 + 4 * filter);
-                Copy(body, best.AsSpan(1), cancellationToken);
-            }
-        }
-        return best;
+        cancellationToken.ThrowIfCancellationRequested();
+        InvalidImageException.RequireLimit(alpha.Width <= 16383 && alpha.Height <= 16383);
+        InvalidImageException.RequireMemory(FitsAlpha(alpha.Width, alpha.Height, maxWorkingBytes));
+        return AlphaEncoder.Encode(alpha, effort == WebPEffort.Thorough, cancellationToken);
     }
 
     /// <summary>

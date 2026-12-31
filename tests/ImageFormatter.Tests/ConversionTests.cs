@@ -64,10 +64,14 @@ public sealed class ConversionTests
     {
         byte[] source = new Conversion(new()).Draw(Canvas(ImageFileFormat.Png, 400, 300), default);
         var webp = Canvas(ImageFileFormat.WebP, 300, 200);
+        ImageProblem Problem(ImageFormatterOptions options, byte[] data) => Assert.ThrowsExactly<InvalidImageException>(() =>
+            new Conversion(options).Encode(data, new(), webp, default)).Problem;
+
         Assert.IsNotNull(new Conversion(new() { MaxSourcePixels = 120_000 }).Encode(source, new(), webp, default));
-        Assert.ThrowsExactly<InvalidImageException>(() => new Conversion(new() { MaxSourcePixels = 119_999 }).Encode(source, new(), webp, default));
-        Assert.ThrowsExactly<InvalidImageException>(() => new Conversion(new() { MaxWorkingBytes = 100_000 }).Encode(source, new(), webp, default));
-        Assert.ThrowsExactly<InvalidImageException>(() => new Conversion(new() { MaxOutputWidth = 299 }).Encode(source, new(), webp, default));
+        Assert.AreEqual(ImageProblem.Limit, Problem(new() { MaxSourcePixels = 119_999 }, source));
+        Assert.AreEqual(ImageProblem.Memory, Problem(new() { MaxWorkingBytes = 100_000 }, source));
+        Assert.AreEqual(ImageProblem.Limit, Problem(new() { MaxOutputWidth = 299 }, source));
+        Assert.AreEqual(ImageProblem.Damage, Problem(new(), source[..^20]));
         var unlimited = new ImageFormatterOptions
         {
             MaxSourceBytes = null,
@@ -84,6 +88,16 @@ public sealed class ConversionTests
         {
             Assert.IsNotNull(new Conversion(unlimited).Encode(source, new(), Canvas(format, 300, 200), default));
         }
+    }
+
+    [TestMethod]
+    public void LargestTransparentWebPFitsTheDefaults()
+    {
+        var conversion = new Conversion(new());
+        byte[] source = conversion.Draw(Canvas(ImageFileFormat.Png, 150, 100, "transparent"), default);
+        byte[] result = conversion.Encode(source, new(), Canvas(ImageFileFormat.WebP, 4096, 4096, "transparent"), default)!;
+        Assert.AreEqual(new SourceInfo(4096, 4096, ImageFileFormat.WebP), conversion.Read(result, default));
+        Assert.AreEqual("ALPH", System.Text.Encoding.ASCII.GetString(result, 30, 4));
     }
 
     [TestMethod]

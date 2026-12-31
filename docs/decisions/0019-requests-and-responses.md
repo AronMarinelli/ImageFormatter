@@ -77,7 +77,9 @@ For processing, allocate a known-length input once after checking its size.
 An unknown-length input at the exact byte ceiling cannot be distinguished from
 an overrun without reading one byte too far. Refuse it. A known length can
 equal the limit. Bad headers during processing and source limits produce 422,
-illegal output sizes 400.
+illegal output sizes 400. The text of a 422 tells damage, a limit and a lack of
+working memory apart, because the host can repair only the last two. Damage and
+a lack of memory are also logged, once for each original.
 For a declared length, verify EOF with a one-byte probe even at the ceiling.
 A mismatch is a source failure. Log the exception and return a generic 500
 with no-store and no validator. If a streamed response has already started,
@@ -125,8 +127,8 @@ A cached drawing remains a 404 with no-store to visitors.
   planes of the largest default result, or the coefficients of a progressive
   photograph of that size. 128 JPEG scans
   allows repeated progressive refinements while bounding repeated passes.
-  Lossless and transparent WebP reserve 96 bytes per pixel of the result
-  (0017), so this admits 2048 by 2048 there.
+  Lossless WebP reserves 96 bytes per pixel of the result (0017), so this
+  admits 2048 by 2048 there. Every other result fits up to 4096 by 4096.
 - MaxSourcePixels applies to each frame. Only GIF to GIF reads more than one.
   For those, MaxAnimationPixels bounds the sum over all frames of the larger
   of original and result, because enlarging a small animation costs as much as

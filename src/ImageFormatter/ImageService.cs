@@ -9,7 +9,7 @@ internal sealed class ImageSourceException(Exception cause) : IOException("The i
     internal static IOException WrongLength() => new("The image source stream does not match its declared content length.");
 }
 
-internal enum Failure { None, Missing, Unsupported, Damaged, Limit, Size }
+internal enum Failure { None, Missing, Unsupported, Damaged, Limit, Memory, Size }
 
 /// <summary>Holds its content in one of three forms: in memory, in the cache, or as the original with its first bytes in Bytes.
 /// The receiver disposes the last two. Hash identifies the content and is null when the source says too little about it.</summary>
@@ -431,9 +431,14 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             var bytes = conversion.Encode(data, request, layout, token);
             return bytes == null ? new(Failure.Unsupported) : new(Format: layout.Format, Bytes: bytes, Generated: true);
         }
-        catch (InvalidImageException)
+        catch (InvalidImageException ex)
         {
-            return new(Failure.Damaged);
+            return new(ex.Problem switch
+            {
+                ImageProblem.Limit => Failure.Limit,
+                ImageProblem.Memory => Failure.Memory,
+                _ => Failure.Damaged
+            });
         }
     }
 }

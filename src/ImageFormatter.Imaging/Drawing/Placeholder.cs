@@ -37,11 +37,8 @@ internal static class Placeholder
         const int alignment = Plane.StrideAlignment;
         long stride = ((long)width + alignment - 1) / alignment * alignment;
         bool alpha = background.A != 255;
-        if (width <= 0 || height <= 0 || (long)width * height > limits.MaximumPixels ||
-            stride * height > Array.MaxLength || stride * height * (alpha ? 4 : 3) > limits.MaximumWorkingBytes)
-        {
-            throw new InvalidImageException("Placeholder exceeds image limits.");
-        }
+        InvalidImageException.RequireLimit(width > 0 && height > 0 && (long)width * height <= limits.MaximumPixels);
+        InvalidImageException.RequireMemory(stride * height <= Array.MaxLength && stride * height * (alpha ? 4 : 3) <= limits.MaximumWorkingBytes);
 
         Plane[] planes = new Plane[3];
         Plane? opacity = null;

@@ -412,6 +412,34 @@ public sealed partial class ServerTests
         Assert.IsTrue(capture.All.Any(m => m.Contains("failed for /img/throws", StringComparison.Ordinal)));
     }
 
+    [TestMethod]
+    [DataRow("/img/bad?width=10", "damaged")]
+    [DataRow("/img/x?width=1000&enlarge=true&format=webp", "memory")]
+    [DataRow("/img/x?width=10", "limit")]
+    public async Task RefusalNamesTheProblem(string path, string expected)
+    {
+        using var capture = new Messages();
+        using var server = Server(o =>
+        {
+            o.MaxWorkingBytes = 1 << 20;
+            o.MaxSourcePixels = expected == "limit" ? 1000 : null;
+        }, register: b => b.Services.AddLogging(logging => logging.AddProvider(capture)));
+        using var client = server.GetTestClient();
+        for (int i = 0; i < 2; i++)
+        {
+            using var response = await client.GetAsync(path);
+            Assert.AreEqual(422, (int)response.StatusCode);
+            Assert.Contains(expected, await response.Content.ReadAsStringAsync());
+        }
+        string[] logged = [.. capture.All.Where(m => m.StartsWith("/img/", StringComparison.Ordinal))];
+        CollectionAssert.AreEqual(expected switch
+        {
+            "damaged" => ["/img/bad is damaged"],
+            "memory" => ["/img/x needs more than MaxWorkingBytes"],
+            _ => Array.Empty<string>()
+        }, logged);
+    }
+
     private sealed class Messages : ILogger, ILoggerProvider
     {
         internal readonly System.Collections.Concurrent.ConcurrentQueue<string> All = new();

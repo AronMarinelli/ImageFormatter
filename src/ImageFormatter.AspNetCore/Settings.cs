@@ -22,7 +22,7 @@ internal sealed partial class Settings : IDisposable
     private readonly (PathString Path, string Prefix)[] _prefixes;
     private readonly string _contentRoot;
     private readonly ILogger _log;
-    private readonly HashSet<string> _damaged = [];
+    private readonly HashSet<(string Original, Failure Failure)> _reported = [];
     private readonly Lock _sync = new();
     private readonly HashSet<string> _presetNames = [];
 
@@ -103,15 +103,23 @@ internal sealed partial class Settings : IDisposable
             $"{identity.Length}:{identity}{prefix}/{(source is FolderImageSource ? FolderImageSource.Canonical(rest) : rest)}");
     }
 
-    internal void Warn(CacheKey key, PathString path)
+    internal void Warn(CacheKey key, PathString path, Failure failure)
     {
         lock (_sync)
         {
-            if (_damaged.Count == 4096)
+            if (_reported.Count == 4096)
             {
-                _damaged.Clear();
+                _reported.Clear();
             }
-            if (_damaged.Add(key.Original))
+            if (!_reported.Add((key.Original, failure)))
+            {
+                return;
+            }
+            if (failure == Failure.Memory)
+            {
+                TooLarge(_log, path);
+            }
+            else
             {
                 Damaged(_log, path);
             }
@@ -132,8 +140,11 @@ internal sealed partial class Settings : IDisposable
     [LoggerMessage(4, LogLevel.Warning, "Image cache write queue full. Serving additional pictures without storage.")]
     private static partial void Backlog(ILogger logger);
 
-    [LoggerMessage(3, LogLevel.Warning, "{Path} is damaged or needs more than MaxWorkingBytes")]
+    [LoggerMessage(3, LogLevel.Warning, "{Path} is damaged")]
     private static partial void Damaged(ILogger logger, string? path);
+
+    [LoggerMessage(6, LogLevel.Warning, "{Path} needs more than MaxWorkingBytes")]
+    private static partial void TooLarge(ILogger logger, string? path);
 
     internal static string Folder(IServiceProvider provider, string folder)
     {

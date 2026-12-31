@@ -175,7 +175,8 @@ internal static partial class WebPDecoder
         // RFC 9649 §3.4 makes the VP8L alpha bit advisory.
         bool alpha = header.IsLossless || header.HasAlpha;
         long output = Bytes(width, height) * (alpha ? 2 : 1) + 2 * Bytes(cw, ch);
-        Require((long)width * height <= limits.MaximumPixels && Bytes(width, height) <= Array.MaxLength && output <= limits.MaximumWorkingBytes);
+        InvalidImageException.RequireLimit((long)width * height <= limits.MaximumPixels);
+        InvalidImageException.RequireMemory(Bytes(width, height) <= Array.MaxLength && output <= limits.MaximumWorkingBytes);
         long budget = limits.MaximumWorkingBytes - output;
         if (!header.IsLossless)
         {
@@ -183,7 +184,7 @@ internal static partial class WebPDecoder
             budget -= pw * 24L * Math.Min(3, ph / 16) + pw * 4L + 4096;
         }
         bool compressed = header.IsLossless || !header.Transparency.IsEmpty && (header.Transparency[0] & 3) == 1;
-        Require(budget >= (compressed ? Bytes(w * 4, h) + 948 : 0));
+        InvalidImageException.RequireMemory(budget >= (compressed ? Bytes(w * 4, h) + 948 : 0));
         var image = new PlanarImage(width, height, header.IsLossless ? ColorModel.Rgb : ColorModel.YCbCrVideoRange,
             [new(width, height), new(cw, ch), new(cw, ch)], alpha ? new(width, height) : null,
             header.IsLossless ? null : [new(width, height), new(width / 2d, height / 2d), new(width / 2d, height / 2d)]);

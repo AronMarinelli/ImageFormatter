@@ -50,12 +50,15 @@ internal sealed class Bits
         _used = 0;
     }
 
-    internal byte[] Finish(CancellationToken token)
+    /// <param name="token">Stops the copy.</param>
+    /// <param name="first">One byte to write in front of the bits.</param>
+    internal byte[] Finish(CancellationToken token, byte? first = null)
     {
         Put(0, (8 - _count) & 7);
         token.ThrowIfCancellationRequested();
-        var result = GC.AllocateUninitializedArray<byte>((int)(Length / 8));
-        var offset = 0;
+        var offset = first is null ? 0 : 1;
+        var result = GC.AllocateUninitializedArray<byte>(offset + (int)(Length / 8));
+        if (first is { } value) { result[0] = value; }
         if (_pages is not null)
         {
             foreach (var page in _pages)
@@ -76,6 +79,17 @@ internal sealed class Prefix(int size)
     internal int[] Counts { get; } = new int[size];
     private readonly int[] _codes = new int[size];
     private readonly int[] _lengths = new int[size];
+
+    /// <summary>Bits for all counted symbols together, once their codes are written.</summary>
+    internal long DataBits
+    {
+        get
+        {
+            var bits = 0L;
+            for (var i = 0; i < Counts.Length; i++) { bits += (long)Counts[i] * _lengths[i]; }
+            return bits;
+        }
+    }
 
     internal void Emit(Bits bits, int symbol) => bits.Put(_codes[symbol], _lengths[symbol]);
 

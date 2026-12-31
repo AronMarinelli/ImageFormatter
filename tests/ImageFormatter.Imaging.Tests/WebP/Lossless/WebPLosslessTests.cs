@@ -236,7 +236,7 @@ public sealed class WebPLosslessTests
             {
                 row[x] = (byte)(filter switch
                 {
-                    0 => x % 5 * 30,
+                    0 => ((x * x * y) + (x * y * y) + (7 * x)) % 101 % 40 * 6,
                     1 => x * (y % 7 + 1),
                     2 => y * (x % 7 + 1),
                     _ => Math.Min(255, 2 * x + y)
@@ -252,6 +252,111 @@ public sealed class WebPLosslessTests
         {
             Assert.IsTrue(alpha.Row(y).SequenceEqual(decoded.Alpha!.Row(y)));
         }
+    }
+
+    private static Plane Alpha(int width, int height, Func<int, int, int> sample)
+    {
+        var alpha = new Plane(width, height);
+        for (int y = 0; y < height; y++)
+        {
+            var row = alpha.Row(y);
+            for (int x = 0; x < width; x++) { row[x] = (byte)sample(x, y); }
+        }
+        return alpha;
+    }
+
+    private static byte[] AssertAlphaSurvives(Plane alpha, WebPEffort effort)
+    {
+        int width = alpha.Width, height = alpha.Height;
+        using var black = new PlanarImage(width, height, ColorModel.YCbCrVideoRange,
+            [new(width, height), new((width + 1) / 2, (height + 1) / 2), new((width + 1) / 2, (height + 1) / 2)]);
+        var frame = new ArrayBufferWriter<byte>();
+        WebPEncoder.Encode(black, 0, WebPEffort.Fast, frame, true, null, WebPEncoder.RetryAt, default, frameOnly: true);
+        var writer = new ArrayBufferWriter<byte>();
+        WebPLossless.WriteExtended(frame.WrittenSpan, alpha, effort, long.MaxValue, writer, default);
+        using var decoded = WebPDecoder.Decode(writer.WrittenSpan, new(long.MaxValue, long.MaxValue, 1));
+        for (int y = 0; y < height; y++)
+        {
+            Assert.IsTrue(alpha.Row(y).SequenceEqual(decoded.Alpha!.Row(y)), $"{width}x{height} {effort} row {y}");
+        }
+        return WebPLossless.EncodeAlpha(alpha, effort, long.MaxValue, default);
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(5)]
+    [DataRow(8)]
+    [DataRow(9)]
+    [DataRow(17)]
+    [DataRow(300)]
+    public void AlphaOfEveryShapeSurvives(int width)
+    {
+        foreach (int height in new[] { 1, 2, 7, 150 })
+        {
+            foreach (int levels in new[] { 1, 2, 3, 4, 5, 16, 17, 256 })
+            {
+                var random = new Random(levels);
+                using var noise = Alpha(width, height, (_, _) => random.Next(levels) * 255 / Math.Max(1, levels - 1));
+                using var slope = Alpha(width, height, (x, y) => (x + y) % levels * 255 / Math.Max(1, levels - 1));
+                foreach (var effort in new[] { WebPEffort.Fast, WebPEffort.Thorough })
+                {
+                    AssertAlphaSurvives(noise, effort);
+                    AssertAlphaSurvives(slope, effort);
+                }
+            }
+        }
+    }
+
+    [TestMethod]
+    public void AlphaMatchesReachTheEndOfTheWindowAndNoFurther()
+    {
+        const int window = (1 << 20) - 120;
+        byte[] noise = new byte[window + 1];
+        new Random(8).NextBytes(noise);
+        foreach (int period in new[] { window, window + 1 })
+        {
+            using var alpha = Alpha(1100, 1100, (x, y) => noise[((y * 1100) + x) % period]);
+            byte[] encoded = AssertAlphaSurvives(alpha, WebPEffort.Fast);
+            Assert.AreEqual(period == window ? 1 : 0, encoded[0]);
+        }
+    }
+
+    [TestMethod]
+    public void LongRunsOfAlphaSplitIntoMatches()
+    {
+        using var alpha = Alpha(5000, 5, (x, y) => y < 2 ? 255 : x * 256 / 5000);
+        Assert.IsLessThan(600, AssertAlphaSurvives(alpha, WebPEffort.Fast).Length);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AlphaStaysWithinItsWorkingBytes(bool thorough)
+    {
+        var effort = thorough ? WebPEffort.Thorough : WebPEffort.Fast;
+        var random = new Random(4);
+        using var noise = Alpha(1500, 1000, (_, _) => random.Next(256));
+        using var levels = Alpha(1500, 1000, (_, _) => random.Next(3) * 100);
+        using var soft = Alpha(1500, 1000, (x, y) => (int)Math.Min(255, Math.Sqrt((x * x) + (y * y)) / 5));
+        foreach (var alpha in new[] { noise, levels, soft })
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            WebPLossless.EncodeAlpha(alpha, effort, long.MaxValue, default);
+            Assert.IsLessThan(AlphaEncoder.WorkingBytes(1500, 1000), GC.GetAllocatedBytesForCurrentThread() - before + (1500 * 1000));
+        }
+    }
+
+    [TestMethod]
+    public void AlphaBeyondItsBudgetIsNotCalledDamage()
+    {
+        using var alpha = new Plane(100, 100);
+        long needed = AlphaEncoder.WorkingBytes(100, 100);
+        Assert.IsNotNull(WebPLossless.EncodeAlpha(alpha, WebPEffort.Fast, needed, default));
+        var exception = Assert.ThrowsExactly<InvalidImageException>(() => WebPLossless.EncodeAlpha(alpha, WebPEffort.Fast, needed - 1, default));
+        Assert.AreEqual(ImageProblem.Memory, exception.Problem);
+        Assert.ThrowsExactly<OperationCanceledException>(() => WebPLossless.EncodeAlpha(alpha, WebPEffort.Fast, needed, new(true)));
     }
 
     [TestMethod]

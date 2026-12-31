@@ -12,7 +12,7 @@ public sealed class ImageFormatterOptions
     /// <summary>Maximum pixels across all frames of an animated result, initially 256 million. Counts the larger of source and
     /// result for each frame. Null disables the limit. Excess gives 422.</summary>
     public long? MaxAnimationPixels { get; set; } = 256_000_000;
-    /// <summary>Working bytes per stage of a job, initially 400 MiB. Lossless and transparent WebP need 96 per pixel of the result.
+    /// <summary>Working bytes per stage of a job, initially 400 MiB. Lossless WebP needs 96 per pixel of the result.
     /// Null disables the limit. Excess gives 422.</summary>
     public long? MaxWorkingBytes { get; set; } = 400L << 20;
     /// <summary>Maximum JPEG scans per decode, initially 128. Null disables the limit. Excess gives 422.</summary>

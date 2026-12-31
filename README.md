@@ -142,7 +142,7 @@ These protect the server against images and addresses that would take too much m
 | `MaxSourcePixels`, per frame | 64 million |
 | `MaxAnimationPixels`, all frames of an animation together | 256 million |
 | `MaxAnimationFrames` | 1000 |
-| `MaxWorkingBytes`, per image. Lossless and transparent WebP need 96 bytes per pixel of the result | 400 MiB |
+| `MaxWorkingBytes`, per image. Lossless WebP needs 96 bytes per pixel of the result, so the default stops at 4.3 million pixels | 400 MiB |
 | `MaxProfileBytes`, for colour profiles. A larger one is ignored | 4 MiB |
 | `MaxJpegScans` | 128 |
 | `MaxParallelReads`, for each source | 4 |
@@ -206,7 +206,7 @@ string url = signer.Sign("/images/photo.jpg?width=400&format=webp");
 | Parameter not allowed, signature missing or wrong | 403 |
 | Image does not exist | `MissingImagePath`, else the placeholder with status 404, else the next middleware |
 | File is not a supported image | 404, or the next middleware |
-| Image is damaged or exceeds a limit | 422 |
+| Image is damaged, exceeds a limit or needs more memory than `MaxWorkingBytes`. The text says which | 422 |
 | The source fails, for example because storage cannot be reached | 500 |
 
 Images have an `ETag` that follows their content, and `If-None-Match` gives a 304.
@@ -215,7 +215,7 @@ Images have an `ETag` that follows their content, and `If-None-Match` gives a 30
 
 - Set `CacheControl`, and put a content delivery network in front if you can.
 - Restrict what visitors can request, with `AllowedParameters` or with signatures.
-- Memory use grows with `MaxParallelResizes`. Lower it on a small server.
+- Memory use grows with `MaxParallelResizes`. Lower it on a small server. A WebP of 3200 by 2400 pixels takes about 80 MB while it is made, and about 110 MB with transparency.
 - On Azure App Service, keep the cache folder on the local disk of the instance, which is the default. It is emptied at a restart. Leave room for the other applications in the plan.
 
 ## Building

@@ -18,10 +18,7 @@ internal static partial class JpegDecoder
     {
         var reader = new Reader(source, cancellationToken);
         var header = reader.Frame();
-        if ((long)header.Width * header.Height > limits.MaximumPixels)
-        {
-            throw new InvalidImageException("JPEG exceeds the pixel limit.");
-        }
+        InvalidImageException.RequireLimit((long)header.Width * header.Height <= limits.MaximumPixels);
 
         int scale = minimumWidth == 0 && minimumHeight == 0 ? 1 : 8;
         while (scale > 1 && (Ceil(header.Width, scale) < minimumWidth || Ceil(header.Height, scale) < minimumHeight))
@@ -271,7 +268,7 @@ internal static partial class JpegDecoder
                 int stride = Ceil(w, Plane.StrideAlignment) * Plane.StrideAlignment;
                 long pixels = (long)h * stride;
                 int blocks = _progressive ? c.Columns * c.Rows : 0;
-                Require(pixels <= Array.MaxLength && (long)blocks * _layout.Frequencies.Length <= Array.MaxLength);
+                InvalidImageException.RequireMemory(pixels <= Array.MaxLength && (long)blocks * _layout.Frequencies.Length <= Array.MaxLength);
                 bytes += pixels + ImageChunks.PaddedCapacity(blocks, _layout.Bytes);
             }
 
@@ -291,11 +288,7 @@ internal static partial class JpegDecoder
 
         private void Charge(long bytes)
         {
-            if (bytes > _remainingBytes)
-            {
-                throw new InvalidImageException("JPEG working buffers exceed the size limit.");
-            }
-
+            InvalidImageException.RequireMemory(bytes <= _remainingBytes);
             _remainingBytes -= bytes;
         }
 
@@ -321,10 +314,7 @@ internal static partial class JpegDecoder
                     }
 
                     var scan = Segment();
-                    if (++scans > limits.MaximumScans)
-                    {
-                        throw new InvalidImageException("JPEG exceeds the scan limit.");
-                    }
+                    InvalidImageException.RequireLimit(++scans <= limits.MaximumScans);
                     if (scans == 1)
                     {
                         Allocate(scale, limits.MaximumWorkingBytes);

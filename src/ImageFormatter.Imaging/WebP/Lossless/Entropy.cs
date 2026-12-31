@@ -45,29 +45,8 @@ internal static class Entropy
             previous[i] = heads[slot] - 1;
             heads[slot] = i + 1;
         }
-        var distances = new Dictionary<int, int>();
-        // RFC 9649 figure 20, packed as 16*y + x + 7.
-        ReadOnlySpan<byte> offsets = [
-            23, 8, 24, 22, 39, 9, 40, 38, 25, 21, 41, 37,
-            55, 10, 56, 54, 26, 20, 57, 53, 42, 36, 71, 11,
-            72, 70, 27, 19, 58, 52, 73, 69, 43, 35, 87, 74,
-            68, 59, 51, 12, 88, 86, 28, 18, 89, 85, 44, 34,
-            75, 67, 90, 84, 60, 50, 103, 13, 104, 102, 29, 17,
-            105, 101, 45, 33, 91, 83, 76, 66, 106, 100, 61, 49,
-            119, 14, 120, 118, 92, 82, 30, 16, 107, 99, 77, 65,
-            121, 117, 46, 32, 122, 116, 62, 48, 108, 98, 93, 81,
-            15, 123, 115, 78, 64, 31, 47, 109, 97, 63, 124, 114,
-            94, 80, 79, 125, 113, 110, 96, 95, 126, 112, 111, 127
-        ];
-        Span<int> neighbors = stackalloc int[12];
-        var probeCount = depth <= 4 && n >= 16384 ? 2 : 12;
-        for (var k = 0; k < offsets.Length; k++)
-        {
-            var d = (offsets[k] >> 4) * width + (offsets[k] & 15) - 7;
-            distances.TryAdd(d, k + 1);
-            if (k < probeCount) { neighbors[k] = d; }
-        }
-        neighbors = neighbors[..probeCount];
+        Span<int> neighbors = stackalloc int[depth <= 4 && n >= 16384 ? 2 : 12];
+        var distances = Neighbors(width, neighbors);
         effort = 0;
         for (var i = 0; i + 2 < n;)
         {
@@ -84,6 +63,32 @@ internal static class Entropy
             i += Math.Max(1, match.Length);
         }
         return matches;
+    }
+
+    /// <summary>The distances with a short code, and separately the nearest ones in the order of their codes.</summary>
+    internal static Dictionary<int, int> Neighbors(int width, Span<int> nearest)
+    {
+        var distances = new Dictionary<int, int>();
+        // RFC 9649 figure 20, packed as 16*y + x + 7.
+        ReadOnlySpan<byte> offsets = [
+            23, 8, 24, 22, 39, 9, 40, 38, 25, 21, 41, 37,
+            55, 10, 56, 54, 26, 20, 57, 53, 42, 36, 71, 11,
+            72, 70, 27, 19, 58, 52, 73, 69, 43, 35, 87, 74,
+            68, 59, 51, 12, 88, 86, 28, 18, 89, 85, 44, 34,
+            75, 67, 90, 84, 60, 50, 103, 13, 104, 102, 29, 17,
+            105, 101, 45, 33, 91, 83, 76, 66, 106, 100, 61, 49,
+            119, 14, 120, 118, 92, 82, 30, 16, 107, 99, 77, 65,
+            121, 117, 46, 32, 122, 116, 62, 48, 108, 98, 93, 81,
+            15, 123, 115, 78, 64, 31, 47, 109, 97, 63, 124, 114,
+            94, 80, 79, 125, 113, 110, 96, 95, 126, 112, 111, 127
+        ];
+        for (var k = 0; k < offsets.Length; k++)
+        {
+            var d = (offsets[k] >> 4) * width + (offsets[k] & 15) - 7;
+            distances.TryAdd(d, k + 1);
+            if (k < nearest.Length) { nearest[k] = d; }
+        }
+        return distances;
     }
 
     private static Match Longest(ReadOnlySpan<byte> data, int i, ReadOnlySpan<int> neighbors, int[] previous,
@@ -117,7 +122,7 @@ internal static class Entropy
         return distance == 0 ? default : new(best, distances.GetValueOrDefault(distance, distance + 120));
     }
 
-    private static int Symbol(int value)
+    internal static int Symbol(int value)
     {
         if (value <= 4) { return value - 1; }
         var high = BitOperations.Log2((uint)(value - 1));

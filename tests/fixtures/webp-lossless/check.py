@@ -75,7 +75,7 @@ def graphics(rng):
 def slopes():
     for mode in range(4):
         image = Image.new("RGBA", (97, 73), "#123456")
-        alpha = bytes((x % 5 * 30, x * (y % 7 + 1), y * (x % 7 + 1),
+        alpha = bytes(((x*x*y + x*y*y + 7*x) % 101 % 40 * 6, x * (y % 7 + 1), y * (x % 7 + 1),
                        min(255, 2*x + y))[mode] & 255
                       for y in range(73) for x in range(97))
         image.putalpha(Image.frombytes("L", image.size, alpha))

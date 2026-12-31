@@ -67,10 +67,7 @@ internal static class PngDecoder
     {
         cancellationToken.ThrowIfCancellationRequested();
         var header = ReadHeader(source.Span);
-        if ((long)header.Width * header.Height > limits.MaximumPixels || limits.MaximumScans < 1)
-        {
-            throw new InvalidImageException("PNG exceeds decode limits.");
-        }
+        InvalidImageException.RequireLimit((long)header.Width * header.Height <= limits.MaximumPixels && limits.MaximumScans >= 1);
 
         metadata = new();
         var chunks = new Chunks();
@@ -82,10 +79,7 @@ internal static class PngDecoder
         long plane = Stride(header.Width) * header.Height;
         long scratch = Stride(rowBytes) * 2;
         long required = plane * (count + (alpha ? 1 : 0)) + scratch;
-        if (plane > Array.MaxLength || scratch > Array.MaxLength || required > limits.MaximumWorkingBytes)
-        {
-            throw new InvalidImageException("PNG exceeds working buffer limit.");
-        }
+        InvalidImageException.RequireMemory(plane <= Array.MaxLength && scratch <= Array.MaxLength && required <= limits.MaximumWorkingBytes);
 
         if (maximumProfileBytes > 0 && !chunks.Profile.IsEmpty)
         {
