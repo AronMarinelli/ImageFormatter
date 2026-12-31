@@ -20,6 +20,7 @@ public sealed class ServiceTests
             return Result;
         }
         public byte[]? RemoveMetadata(ReadOnlyMemory<byte> data, CancellationToken token) => null;
+        public long? Estimate(ReadOnlyMemory<byte> start, long length, ImageRequest request, ImageRequestParser parser, CancellationToken token) => null;
     }
 
     private sealed class Origin : IImageSource
@@ -106,9 +107,9 @@ public sealed class ServiceTests
         }
         using var visitor = new CancellationTokenSource();
         var key = cache.CreateKey("placeholder", "field");
-        var first = service.GetOrCreateAsync(key, Draw, visitor.Token);
+        var first = service.GetOrCreateAsync(key, 1, Draw, visitor.Token);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        var others = Enumerable.Range(0, 49).Select(_ => service.GetOrCreateAsync(key, Draw, CancellationToken.None)).ToArray();
+        var others = Enumerable.Range(0, 49).Select(_ => service.GetOrCreateAsync(key, 1, Draw, CancellationToken.None)).ToArray();
         await visitor.CancelAsync();
         await Assert.ThrowsAsync<OperationCanceledException>(() => first);
         var resize = service.GetAsync(source, "a", cache.CreateKey("/a", "small"), new() { Width = 2 }, CancellationToken.None);
@@ -186,7 +187,7 @@ public sealed class ServiceTests
         {
             await stalled.Started.Task.WaitAsync(TimeSpan.FromSeconds(30));
             Assert.AreEqual(Failure.None, (await Run(fast, "fast").WaitAsync(TimeSpan.FromSeconds(30))).Failure);
-            var field = service.GetOrCreateAsync(CacheKey.Create("test", "placeholder", "a"), _ =>
+            var field = service.GetOrCreateAsync(CacheKey.Create("test", "placeholder", "a"), 1, _ =>
             {
                 drawing.SetResult();
                 return release.Task;
@@ -374,7 +375,7 @@ public sealed class ServiceTests
         var service = new ImageService(options, new(options), cache, new Fake(), (_, _, _) => { }, () => { }, TimeSpan.FromMilliseconds(50));
         using var visitor = new CancellationTokenSource();
         var started = new TaskCompletionSource();
-        var waiting = service.GetOrCreateAsync(CacheKey.Create("test", "a", ""), _ =>
+        var waiting = service.GetOrCreateAsync(CacheKey.Create("test", "a", ""), 1, _ =>
         {
             started.SetResult();
             return stubborn.Task;

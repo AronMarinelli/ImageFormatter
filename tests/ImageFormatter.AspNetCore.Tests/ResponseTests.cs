@@ -151,7 +151,7 @@ public sealed partial class ServerTests
     {
         const string json = """
             {"ImageFormatter":{
-              "MaxSourceBytes":12345678,"MaxSourcePixels":123456,"MaxWorkingBytes":9876543,
+              "MaxSourceBytes":12345678,"MaxSourcePixels":123456,"MaxWorkingBytes":9876543,"MaxTotalWorkingBytes":19876543,
               "MaxJpegScans":42,"MaxAnimationFrames":70,"MaxAnimationPixels":7654321,"MaxProfileBytes":54321,
               "Effort":"Thorough","GifDithering":false,"GifAlphaThreshold":77,"AllowTruncatedJpeg":true,"MaxParallelReads":5,"MaxParallelResizes":7,
               "MaxOutputWidth":801,"MaxOutputHeight":601,"CacheControl":"private",
@@ -173,6 +173,7 @@ public sealed partial class ServerTests
             o.MaxSourceBytes = 12345678;
             o.MaxSourcePixels = 123456;
             o.MaxWorkingBytes = 9876543;
+            o.MaxTotalWorkingBytes = 19876543;
             o.MaxJpegScans = 42;
             o.MaxAnimationFrames = 70;
             o.MaxAnimationPixels = 7654321;

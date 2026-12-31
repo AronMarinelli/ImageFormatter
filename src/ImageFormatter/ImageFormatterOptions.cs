@@ -15,6 +15,10 @@ public sealed class ImageFormatterOptions
     /// <summary>Working bytes per stage of a job, initially 400 MiB. Lossless WebP needs 96 per pixel of the result.
     /// Null disables the limit. Excess gives 422.</summary>
     public long? MaxWorkingBytes { get; set; } = 400L << 20;
+    /// <summary>Working bytes of all jobs together, including the originals they hold. Null (the default) sets no limit. A job that does not
+    /// fit waits, while smaller ones go ahead for a time. One that is larger than the whole amount runs alone. The amounts are estimates
+    /// from the header of the original. .NET keeps more memory than the jobs need.</summary>
+    public long? MaxTotalWorkingBytes { get; set; }
     /// <summary>Maximum JPEG scans per decode, initially 128. Null disables the limit. Excess gives 422.</summary>
     public int? MaxJpegScans { get; set; } = 128;
     /// <summary>Maximum frames of an animated result, initially 1000. Null disables the limit. Excess gives 422.</summary>

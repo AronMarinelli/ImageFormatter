@@ -68,6 +68,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 | Effort of the encoders, dithering and the transparency threshold of GIF | fast, on, 128 |
 | JPEG that is cut off in its picture data: refuse it as damaged, or show what is present with grey in the missing part. A file cut off in its header, or damaged in another way, is refused in both cases | refuse |
 | Resizes in parallel | number of cores |
+| Working memory of all resizes together, including the originals they hold | none |
 | Reads in parallel, for each source, so that one that hangs does not delay the others | 4 |
 | Disk cache: on or off, folder, maximum size, free space to leave, minimum age before deletion and maximum age; see below | on, in the temporary folder of the system, 1 GB, 512 MB, 1 minute, none |
 | `Cache-Control` | none |
@@ -153,6 +154,8 @@ A signature stops visitors from composing addresses of their own, for example th
 
 - Simultaneous requests for the same new result cause one job.
 - Resizes run in parallel up to the configured number. The rest wait.
+- With a maximum for the working memory of all resizes together, a job starts only when its share is free. The share is an upper estimate from the header of the original and the size of the result. Smaller jobs that fit go ahead of one that waits, but only for a time, so that every job gets its turn. A job that is larger than the whole maximum runs alone. Stored results and files that are sent unchanged do not count.
+- A job that waits for memory holds no original and keeps no other job from reading or resizing.
 - An image that cannot be processed is remembered, and tried again only when its time or length changes, or after the host removes results. Repeated requests for it then cost no more than for any other image. This needs a source that gives the time of the last change.
 - Limits are checked before memory is allocated. They are on by default, because without them a single address or a small crafted file can use up all memory.
 - Work stops when the visitor disconnects, unless another request waits for the same result.

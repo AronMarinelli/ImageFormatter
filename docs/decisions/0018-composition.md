@@ -94,7 +94,11 @@ and canvas, plus a frame limit and four decoded samples of work per pixel of
 that total. Any other result reads one frame against S. Profile limits bound
 ICC input separately. Codec working limits apply per stage and are not an
 aggregate process RSS cap. The caller must budget encoded input, queued
-output and concurrent jobs separately.
+output and concurrent jobs separately. Decision 0019 does so for all jobs
+together, with the sums of WorkingSet.
+
+Release the decoded original as soon as the canvas is drawn. The encoders
+do not need it, and for a photograph it is the largest part.
 
 A byte plane costs P(w,h) = 64 ceil(w/64) h bytes before pool overhead.
 P is at most 64 times the pixel count even for narrow strips. Decode has

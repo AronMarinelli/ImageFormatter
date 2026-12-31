@@ -170,6 +170,7 @@ These protect the server against images and addresses that would take too much m
 | `MaxAnimationPixels`, all frames of an animation together | 256 million |
 | `MaxAnimationFrames` | 1000 |
 | `MaxWorkingBytes`, per image. Lossless WebP needs 96 bytes per pixel of the result, so the default stops at 4.3 million pixels | 400 MiB |
+| `MaxTotalWorkingBytes`, for all images that are being made together. One that does not fit waits for its turn while smaller ones go ahead, and one that is larger than the whole amount is made alone. See [Running in production](#running-in-production) | none |
 | `MaxProfileBytes`, for colour profiles. A larger one is ignored | 4 MiB |
 | `MaxJpegScans` | 128 |
 | `MaxParallelReads`, for each source | 4 |
@@ -245,7 +246,8 @@ Images have an `ETag` that follows their content, and `If-None-Match` gives a 30
 - Set `CacheControl`, and put a content delivery network in front if you can.
 - Let that network keep a separate copy for each query string. Otherwise the first size that someone requests is shown for every size. On Azure Front Door, switch on caching for the route and choose *Use Query String*. After replacing an image under the same address, purge it there too.
 - Restrict what visitors can request, with `AllowedParameters` or with signatures.
-- Memory use grows with `MaxParallelResizes`. Lower it on a small server. A WebP of 3200 by 2400 pixels takes about 80 MB while it is made, and about 110 MB with transparency.
+- Memory use follows the number and the size of the images that are made at the same time. On a small server, set `MaxTotalWorkingBytes`, for example to 200 MB, and count on 100 MB for .NET and your application on top of it. The process keeps most of this memory when it has nothing to do. Large images then wait for each other, while small ones go ahead. Leave `MaxParallelResizes` as it is, because lowering it makes small images wait too.
+- Do not use the setting `DOTNET_GCHeapHardLimit` of .NET in place of `MaxTotalWorkingBytes`. When large images reach it, requests fail with a 500. Next to `MaxTotalWorkingBytes` it saves nothing in our measurements. If you want it as a safety net, make it at least 100 MB higher, and mind that its value is hexadecimal.
 - With a filled cache, two cores serve thousands of images per second. With an empty one, they make about 50 thumbnails per second from photographs of 1600 by 1200, and visitors wait for them. If many visitors can arrive right after a start, request the images of your busiest pages once beforehand, or let a content delivery network keep them.
 - Arm64 works as well as x64, with the same results. Thumbnails take about as long to make, but results in JPEG and originals in WebP take two to three times as long.
 - On Azure App Service, keep the cache folder on the local disk of the instance, which is the default. It is emptied at a restart. Leave room for the other applications in the plan.

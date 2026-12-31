@@ -18,6 +18,9 @@ internal interface IConversion
     public byte[]? Encode(ReadOnlyMemory<byte> data, ImageRequest request, OutputLayout layout, CancellationToken token);
     /// <summary>The same picture without encoding it again, or null when that is not possible.</summary>
     public byte[]? RemoveMetadata(ReadOnlyMemory<byte> data, CancellationToken token);
+    /// <summary>The memory that a request needs besides the file, from the first bytes of a file of the given length.
+    /// Null when these do not tell enough, and never for a whole file.</summary>
+    public long? Estimate(ReadOnlyMemory<byte> start, long length, ImageRequest request, ImageRequestParser parser, CancellationToken token);
 }
 
 internal sealed class Conversion(ImageFormatterOptions options) : IConversion
@@ -55,17 +58,54 @@ internal sealed class Conversion(ImageFormatterOptions options) : IConversion
 
     public byte[]? Encode(ReadOnlyMemory<byte> data, ImageRequest request, OutputLayout layout, CancellationToken token)
     {
-        int quality = layout.Format == ImageFileFormat.Jpeg ? request.JpegQuality ?? JpegQuality : request.WebPQuality ?? WebPQuality;
         var (r, g, b, a) = Fill(layout);
         var writer = new ArrayBufferWriter<byte>();
-        return Composition.Encode(data,
-            new(layout.Width, layout.Height, layout.X, layout.Y, layout.PictureWidth, layout.PictureHeight),
-            new(r, g, b, a), Output(layout.Format, quality, request.Lossless, options.GifDithering), Limits(data.Length), writer, token)
+        return Composition.Encode(data, Place(layout), new(r, g, b, a), Output(layout, request), Limits(data.Length), writer, token)
             ? writer.WrittenSpan.ToArray() : null;
     }
 
+    private static Composition.Layout Place(OutputLayout layout) =>
+        new(layout.Width, layout.Height, layout.X, layout.Y, layout.PictureWidth, layout.PictureHeight);
+
+    private Composition.Output Output(OutputLayout layout, ImageRequest request) => Output(layout.Format,
+        layout.Format == ImageFileFormat.Jpeg ? request.JpegQuality ?? JpegQuality : request.WebPQuality ?? WebPQuality,
+        request.Lossless, options.GifDithering);
+
+    private Composition.Output DrawingOutput(OutputLayout layout) => Output(layout.Format,
+        layout.Format == ImageFileFormat.Jpeg ? JpegQuality : WebPQuality,
+        Imaging.WebP.Lossless.WebPLossless.Fits(layout.Width, layout.Height, options.MaxWorkingBytes ?? long.MaxValue), false);
+
     public byte[]? RemoveMetadata(ReadOnlyMemory<byte> data, CancellationToken token) =>
         Composition.RemoveMetadata(data, Limits(data.Length), token);
+
+    public long? Estimate(ReadOnlyMemory<byte> start, long length, ImageRequest request, ImageRequestParser parser, CancellationToken token)
+    {
+        try
+        {
+            if (WorkingSet.Read(start, length, token) is not { } set)
+            {
+                // A whole file without a header fails before the job allocates anything.
+                return start.Length < length ? null : 0;
+            }
+            var (width, height) = set.Orientation.Size(set.Width, set.Height);
+            if ((long)width * height > options.MaxSourcePixels ||
+                !parser.TryGetOutput(request, width, height, Recognize(start.Span)!.Value, out var layout, out _))
+            {
+                return 0;
+            }
+            // An original in the right size is copied up to twice.
+            return Math.Max(layout.IsOriginal ? 2 * length : 0,
+                set.Estimate(Place(layout), Fill(layout).Alpha == 255, Output(layout, request)));
+        }
+        catch (InvalidImageException)
+        {
+            // The job finds the same damage just as early.
+            return 0;
+        }
+    }
+
+    internal long EstimateDrawing(OutputLayout layout) => WorkingSet.Drawing(layout.Width, layout.Height).Estimate(
+        new(layout.Width, layout.Height, 0, 0, layout.Width, layout.Height), false, DrawingOutput(layout));
 
     internal static void ValidateText(string text) => Placeholder.ValidateText(text);
 
@@ -91,9 +131,7 @@ internal sealed class Conversion(ImageFormatterOptions options) : IConversion
         using var picture = Placeholder.Draw(layout.Width, layout.Height, field.Text, new(textR, textG, textB, textA), new(r, g, b, a),
             new(long.MaxValue, budget, int.MaxValue), token);
         var writer = new ArrayBufferWriter<byte>();
-        bool lossless = Imaging.WebP.Lossless.WebPLossless.Fits(layout.Width, layout.Height, budget);
-        int quality = layout.Format == ImageFileFormat.Jpeg ? JpegQuality : WebPQuality;
-        Composition.Encode(picture, Output(layout.Format, quality, lossless, false), budget, writer, token);
+        Composition.Encode(picture, DrawingOutput(layout), budget, writer, token);
         return writer.WrittenSpan.ToArray();
     }
 

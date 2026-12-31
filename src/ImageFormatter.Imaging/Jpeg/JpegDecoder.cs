@@ -4,8 +4,37 @@ namespace ImageFormatter.Imaging.Jpeg;
 
 internal readonly record struct JpegHeader(int Width, int Height, int ComponentCount, bool IsProgressive);
 
+/// <summary>What the frame header says. Factors are the horizontal and vertical sampling of each component.</summary>
+internal readonly record struct JpegFrame(int Width, int Height, (int H, int V)[] Components, bool IsProgressive)
+{
+    /// <summary>The planes that Decode returns for these minima, and the coefficients that it holds until then.</summary>
+    internal (long Planes, long Coefficients) WorkingBytes(int minimumWidth, int minimumHeight)
+    {
+        int scale = JpegDecoder.Scale(Width, Height, minimumWidth, minimumHeight);
+        int maxH = Components.Max(c => c.H), maxV = Components.Max(c => c.V);
+        long planes = 0, coefficients = 0;
+        foreach (var (h, v) in Components)
+        {
+            planes += ((JpegDecoder.Ceil(Width * h, scale * maxH) + 63L) & ~63L) * JpegDecoder.Ceil(Height * v, scale * maxV);
+            if (IsProgressive)
+            {
+                coefficients += ImageChunks.PaddedCapacity(JpegDecoder.Ceil(Width * h, 8 * maxH) * JpegDecoder.Ceil(Height * v, 8 * maxV),
+                    JpegDecoder.BlockBytes(scale));
+            }
+        }
+        return (planes, coefficients);
+    }
+}
+
 internal static partial class JpegDecoder
 {
+    /// <summary>Null when the source ends before its frame header. Damage throws InvalidImageException.</summary>
+    internal static JpegFrame? ReadFrame(ReadOnlySpan<byte> source, CancellationToken cancellationToken)
+    {
+        var reader = new Reader(source, cancellationToken);
+        return reader.TryFrame();
+    }
+
     public static JpegHeader ReadHeader(ReadOnlySpan<byte> source, CancellationToken cancellationToken = default)
     {
         var reader = new Reader(source, cancellationToken);
@@ -20,16 +49,22 @@ internal static partial class JpegDecoder
         var header = reader.Frame();
         InvalidImageException.RequireLimit((long)header.Width * header.Height <= limits.MaximumPixels);
 
+        return reader.DecodeScans(Scale(header.Width, header.Height, minimumWidth, minimumHeight), limits);
+    }
+
+    internal static int Scale(int width, int height, int minimumWidth, int minimumHeight)
+    {
         int scale = minimumWidth == 0 && minimumHeight == 0 ? 1 : 8;
-        while (scale > 1 && (Ceil(header.Width, scale) < minimumWidth || Ceil(header.Height, scale) < minimumHeight))
+        while (scale > 1 && (Ceil(width, scale) < minimumWidth || Ceil(height, scale) < minimumHeight))
         {
             scale /= 2;
         }
-
-        return reader.DecodeScans(scale, limits);
+        return scale;
     }
 
-    private static int Ceil(int n, int d) => (n + d - 1) / d;
+    internal static int BlockBytes(int scale) => BlockLayout.For(scale).Bytes;
+
+    internal static int Ceil(int n, int d) => (n + d - 1) / d;
 
     private static void Require(bool valid)
     {
@@ -46,6 +81,14 @@ internal static partial class JpegDecoder
         public static readonly BlockLayout Half = new([0, 1, 2, 3, 5, 6, 7]);
         public static readonly BlockLayout Quarter = new([0, 1, 3, 5, 7]);
         public static readonly BlockLayout Eighth = new([0]);
+
+        internal static BlockLayout For(int scale) => scale switch
+        {
+            2 => Half,
+            4 => Quarter,
+            8 => Eighth,
+            _ => Full
+        };
 
         public readonly int[] Frequencies;
         public readonly int[] ByteOffsets = new int[64];
@@ -137,6 +180,19 @@ internal static partial class JpegDecoder
             var payload = _data[2..length];
             _data = _data[length..];
             return payload;
+        }
+
+        internal JpegFrame? TryFrame()
+        {
+            try
+            {
+                var header = Frame(headerOnly: true);
+                return new(header.Width, header.Height, [.. _components.Select(c => (c.H, c.V))], _progressive);
+            }
+            catch (InvalidImageException) when (_ended)
+            {
+                return null;
+            }
         }
 
         public JpegHeader Frame(bool headerOnly = false)
@@ -259,13 +315,7 @@ internal static partial class JpegDecoder
 
         private void Allocate(int scale, long maximumBytes)
         {
-            _layout = scale switch
-            {
-                2 => BlockLayout.Half,
-                4 => BlockLayout.Quarter,
-                8 => BlockLayout.Eighth,
-                _ => BlockLayout.Full
-            };
+            _layout = BlockLayout.For(scale);
 
             long bytes = 0;
             foreach (var c in _components)

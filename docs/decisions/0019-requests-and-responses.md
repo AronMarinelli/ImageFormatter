@@ -208,6 +208,91 @@ A cached drawing remains a 404 with no-store to visitors. A drawing that needs
 more than MaxWorkingBytes is skipped, and the next middleware answers as it does
 without a placeholder.
 
+## Memory of all jobs together
+
+MaxParallelResizes counts a thumbnail and a photograph of 50 million pixels
+as the same. A limit that suits the photographs makes the thumbnails wait.
+MaxTotalWorkingBytes limits the memory instead. It is off by default, because
+a safe amount depends on the machine.
+
+A job reserves one amount before it allocates: the bytes of its original, 8 MiB
+for what does not grow with the picture, the most expensive stage in planes, and
+the most expensive other arrays, such as those of an encoder. The last two are
+added although they belong to different stages, because the pool still holds the
+planes of an earlier stage while a later one allocates arrays. WorkingSet
+calculates this from the header, the size of the result and its format. Where
+the header leaves a choice it takes the most expensive one. In about 200 trials with
+all formats the real use stayed below the estimate. For a photograph from a
+camera the estimate is about a fifth higher, for lossless WebP up to four times,
+because its use depends on the content. A crafted file can use more than its
+estimate, up to MaxWorkingBytes for each stage.
+
+The header is in the file, so a job has to open its original before it knows its
+amount. It reads the first 64 KiB, and up to 1 MiB when the header is not
+complete yet, because metadata can come before it. Then it asks for its
+share without waiting. If there is no room, it closes the file, gives back its
+read slot and only then waits. It opens the file a second time when it has its
+share. The price is one more open for a job that waits. In return the number of
+waiting jobs costs no memory.
+
+- Whoever holds memory waits only for a slot, and whoever holds a slot never
+  waits for memory. That excludes a deadlock.
+- The rotation in a PNG or WebP can follow the picture, and a source can leave
+  out the length. Such a job takes what the start tells, and corrects it when the
+  whole file is there. When it then needs more than is free, it gives back
+  everything and waits for the larger amount. It keeps at least that amount the
+  next time, so this happens once.
+- Without a length, count one and a half times MaxSourceBytes, the largest a
+  growing buffer can be. When 1 MiB does not contain the header, count
+  the whole total. Both last until the file is read.
+- Smaller jobs that fit may pass the first in the queue. One second after the
+  first of them did, nobody passes any more, so the first gets its memory as soon
+  as enough jobs end. The next one then gets a second of its own. A number of
+  jobs instead of a time would hold up a large picture for longer the slower the
+  small ones are.
+- When enough memory comes free for the first in the queue, waiting jobs of at
+  most half its size still go before it, within the same second. Large jobs that
+  each take nearly the whole total would otherwise follow each other directly,
+  and a thumbnail would wait for all of them instead of for one. The limit of
+  half keeps jobs of about the same size in their order.
+- A job larger than the total counts as the total, and so runs alone.
+  MaxWorkingBytes still decides what is refused.
+- A source that hangs keeps its share, like its read slot, until the visitors
+  leave.
+- Placeholders count too. Stored results, bare originals and files that are
+  passed on hold only a small buffer and do not count.
+
+Measured on Linux with four processors: sixteen requests at once for a
+progressive photograph of 36 million pixels, each for another size in WebP,
+while a visitor asks for one small image after the other. Before is the version
+without this budget and without the changes to buffers in 0006 and 0018. The
+process takes 90 MB at the start.
+
+| Width of the results | Budget | Peak memory | All sixteen ready | Small image, median | Small image, longest |
+|---:|---|---:|---:|---:|---:|
+| 2000 | Before | 771 MB | 8 s | 7.5 s | 7.5 s |
+| 2000 | None | 562 MB | 7 s | 1.1 s | 5.3 s |
+| 2000 | 400 MB | 501 MB | 10 s | 0.06 s | 1.1 s |
+| 2000 | 200 MB | 240 MB | 17 s | 0.05 s | 1.1 s |
+| 4096 | Before | 1359 MB | 11 s | 11 s | 11 s |
+| 4096 | None | 881 MB | 12 s | 0.09 s | 8.8 s |
+| 4096 | 400 MB | 318 MB | 26 s | 0.04 s | 1.7 s |
+| 4096 | 200 MB | 302 MB | 21 s | 1.2 s | 2.3 s |
+
+Without a budget the small images depend on luck: only a few got through, and
+each of them waited until a photograph gave up its processor. The estimate for
+the photographs of 4096 pixels is more than half of 400 MB, so they run one by
+one there, and each of them is alone with 200 MB.
+
+After three minutes of rest the process still had its peak: 741 MB before, 571 MB
+without a budget and 491 MB with 400 MB. .NET collects only while there is work,
+so the budget also decides what an idle server keeps.
+
+DOTNET_GCHeapHardLimit is no replacement. With 512 MB and no budget, 14 or 15 of
+the sixteen photographs of 4096 pixels failed for lack of memory, and those of
+2000 pixels peaked at about 580 MB with and without it. Next to a budget it
+did not lower the peak, and it made some runs slower.
+
 ## Many visitors at once
 
 A catalogue of 1000 photographs of 1600×1200, shown 40 to a page as WebP of at
@@ -260,8 +345,8 @@ one core, so 1000 of them take around 20 seconds, whatever the number of visitor
   midpoint. These limits and the source and parallelism limits accept null to
   disable.
 - One active resize per logical processor avoids oversubscribing CPU-bound
-  work. Reduce this on memory-constrained hosts. This is a per-job budget,
-  not a process memory ceiling.
+  work. On memory-constrained hosts, set MaxTotalWorkingBytes instead of
+  reducing this, so that small images keep all processors.
 - WebP and JPEG encoder quality defaults are 75, matching the measured
   operating points in 0004 and 0015. Change the request key version when
   changing either fallback. Hosts override them through Defaults.

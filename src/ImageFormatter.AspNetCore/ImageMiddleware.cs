@@ -130,7 +130,7 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                 var variant = FormattableString.Invariant(
                     $"v1:{layout.Width}:{layout.Height}:{layout.Format}:{layout.Background.Hex}:{CssColor.Parse(field.TextColor)?.Hex}{settings.EncoderKey}:{field.Text}");
                 var drawingKey = settings.Cache.CreateKey("placeholder", variant);
-                result = await settings.Service.GetOrCreateAsync(drawingKey,
+                result = await settings.Service.GetOrCreateAsync(drawingKey, settings.Conversion.EstimateDrawing(layout),
                     ct => Task.FromResult(settings.Conversion.TryDraw(layout, ct) is { } bytes
                         ? new Picture(Format: layout.Format, Bytes: bytes, Generated: true) : new Picture(Failure.Memory)), token).ConfigureAwait(false);
                 if (result.Failure != Failure.None)

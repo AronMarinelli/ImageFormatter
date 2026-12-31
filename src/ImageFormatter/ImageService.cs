@@ -56,6 +56,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     private readonly Lock _sync = new();
     private readonly Dictionary<IImageSource, SemaphoreSlim> _reads = new(ReferenceEqualityComparer.Instance);
     private readonly SemaphoreSlim _slots = new(options.MaxParallelResizes ?? int.MaxValue);
+    private readonly MemoryBudget? _memory = options.MaxTotalWorkingBytes is { } total ? new(total) : null;
     private readonly SemaphoreSlim _writes = new(options.Cache.MaxPendingWrites ?? int.MaxValue);
     private readonly CountdownEvent _running = new(1);
     private readonly Dictionary<string, Refusal> _refusals = [];
@@ -67,6 +68,8 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
 
     /// <summary>Time to store a large result before it is served from memory after all.</summary>
     internal TimeSpan StoreLimit { get; init; } = TimeSpan.FromSeconds(1);
+
+    internal long ReservedMemory => _memory?.Used ?? 0;
 
     private sealed class Job(int version) : IDisposable
     {
@@ -140,9 +143,10 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     private static Picture FromCache(CacheEntry entry) =>
         new(Format: entry.Format, Bytes: entry.Bytes) { Hash = entry.Hash, Stored = entry };
 
-    internal Task<Picture> GetOrCreateAsync(CacheKey key, Func<CancellationToken, Task<Picture>> create,
+    internal Task<Picture> GetOrCreateAsync(CacheKey key, long memory, Func<CancellationToken, Task<Picture>> create,
         CancellationToken token) => ShareAsync(key, async ct =>
         {
+            using var share = _memory == null ? null : await _memory.TakeAsync(memory, ct).ConfigureAwait(false);
             await _slots.WaitAsync(ct).ConfigureAwait(false);
             try
             {
@@ -377,9 +381,28 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     {
         internal DateTimeOffset? Modified { get; init; }
         internal long? Declared { get; init; }
+        /// <summary>The memory that the job has to wait for. There is no data then.</summary>
+        internal long? Missing { get; init; }
     }
 
     private async Task<Picture> ResizeAsync(IImageSource source, string path, CacheKey key, ImageRequest request, CancellationToken token)
+    {
+        long memory = 0;
+        while (true)
+        {
+            using var share = _memory == null ? null : await _memory.TakeAsync(memory, token).ConfigureAwait(false);
+            var (result, missing) = await TryResizeAsync(source, path, key, request, share, token).ConfigureAwait(false);
+            if (result != null)
+            {
+                return result;
+            }
+            memory = missing;
+        }
+    }
+
+    /// <summary>Without a result it holds nothing any more and tells how much memory the job needs.</summary>
+    private async Task<(Picture? Result, long Missing)> TryResizeAsync(IImageSource source, string path, CacheKey key, ImageRequest request,
+        MemoryBudget.Share? share, CancellationToken token)
     {
         int version = Volatile.Read(ref _version);
         Input input;
@@ -396,10 +419,14 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         {
             // A released slot can still reach a job that was cancelled while it waited.
             token.ThrowIfCancellationRequested();
-            input = await FromSourceAsync(() => ReadAsync(source, path, key, token), token).ConfigureAwait(false);
+            input = await FromSourceAsync(() => ReadAsync(source, path, key, request, share, token), token).ConfigureAwait(false);
+            if (input.Missing is { } missing)
+            {
+                return (null, missing);
+            }
             if (input.Refused is { } refused)
             {
-                return refused;
+                return (refused, 0);
             }
             await _slots.WaitAsync(token).ConfigureAwait(false);
         }
@@ -422,7 +449,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
                     _refusals[key.Result] = new(version, modified, input.Declared, result);
                 }
             }
-            return result;
+            return (result, 0);
         }
         finally
         {
@@ -430,7 +457,9 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         }
     }
 
-    private async Task<Input> ReadAsync(IImageSource source, string path, CacheKey key, CancellationToken token)
+    /// <summary>Reserves memory before it reads more than the start of the file.</summary>
+    private async Task<Input> ReadAsync(IImageSource source, string path, CacheKey key, ImageRequest request, MemoryBudget.Share? share,
+        CancellationToken token)
     {
         await using var original = await source.OpenAsync(path, token).ConfigureAwait(false);
         if (original == null)
@@ -452,12 +481,68 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             }
         }
         int limit = (int)Math.Min(options.MaxSourceBytes ?? long.MaxValue, Array.MaxLength);
+        if (original.Length > limit)
+        {
+            return new(null, 0, new(Failure.Limit));
+        }
+        if (share != null)
+        {
+            (start, var working) = await EstimateAsync(original, start, limit, request, token).ConfigureAwait(false);
+            // A buffer that grows takes up to one and a half times the limit.
+            long memory = Sum(working ?? long.MaxValue, original.Length ?? (limit * 3L / 2));
+            // It never shrinks here, because the whole file can show that more is needed.
+            if (memory > share.Size && !share.TryResize(memory))
+            {
+                return new(null, 0) { Missing = memory };
+            }
+        }
+        var input = await ReadAsync(original, start, limit, token).ConfigureAwait(false);
+        if (share != null && input.Data is { } all)
+        {
+            // The length and the rotation can be known only now.
+            long working = conversion.Estimate(all.AsMemory(0, input.Length), input.Length, request, parser, token) ?? 0;
+            long memory = Sum(working, all.Length);
+            if (!share.TryResize(memory))
+            {
+                return new(null, 0) { Missing = memory };
+            }
+        }
+        return input;
+    }
+
+    private static long Sum(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
+
+    /// <summary>Reads on until the header is complete. Null when even a large part does not contain it.</summary>
+    private async Task<(byte[] Start, long? Working)> EstimateAsync(ImageOriginal original, byte[] start, int limit, ImageRequest request,
+        CancellationToken token)
+    {
+        const int First = 64 << 10, Last = 1 << 20;
+        for (int size = First; ; size *= 4)
+        {
+            int target = (int)Math.Min(size, original.Length ?? limit);
+            int read = start.Length;
+            if (target > read)
+            {
+                Array.Resize(ref start, target);
+                read += await original.Content.ReadAtLeastAsync(start.AsMemory(read), target - read, false, token).ConfigureAwait(false);
+            }
+            bool ended = read < target;
+            if (ended)
+            {
+                Array.Resize(ref start, read);
+            }
+            var working = conversion.Estimate(start, ended ? read : original.Length ?? limit, request, parser, token);
+            if (working != null || size == Last || ended || target < size)
+            {
+                return (start, working);
+            }
+        }
+    }
+
+    private static async Task<Input> ReadAsync(ImageOriginal original, byte[] start, int limit, CancellationToken token)
+    {
         if (original.Length is long length)
         {
-            if (length > limit)
-            {
-                return new(null, 0, new(Failure.Limit));
-            }
             byte[] data = new byte[length];
             start.CopyTo(data, 0);
             var rest = data.AsMemory(start.Length);

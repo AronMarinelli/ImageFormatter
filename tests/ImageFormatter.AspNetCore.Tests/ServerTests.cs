@@ -99,6 +99,7 @@ public sealed partial class ServerTests
     [DataRow("MaxSourceBytes", "\"unlimited\"")]
     [DataRow("MaxSourcePixels", "\"unlimited\"")]
     [DataRow("MaxWorkingBytes", "\"unlimited\"")]
+    [DataRow("MaxTotalWorkingBytes", "\"unlimited\"")]
     [DataRow("MaxJpegScans", "\"unlimited\"")]
     [DataRow("MaxAnimationFrames", "\"unlimited\"")]
     [DataRow("MaxAnimationPixels", "\"unlimited\"")]
@@ -117,6 +118,7 @@ public sealed partial class ServerTests
             "MaxSourceBytes" => options.MaxSourceBytes,
             "MaxSourcePixels" => options.MaxSourcePixels,
             "MaxWorkingBytes" => options.MaxWorkingBytes,
+            "MaxTotalWorkingBytes" => options.MaxTotalWorkingBytes,
             "MaxJpegScans" => options.MaxJpegScans,
             "MaxAnimationFrames" => options.MaxAnimationFrames,
             "MaxAnimationPixels" => options.MaxAnimationPixels,
@@ -374,6 +376,7 @@ public sealed partial class ServerTests
     [DataRow("\"UnsupportedFiles\":\"PassThrough\"")]
     [DataRow("\"MaxJpegScans\":0")]
     [DataRow("\"MaxWorkingBytes\":0")]
+    [DataRow("\"MaxTotalWorkingBytes\":0")]
     [DataRow("\"MaxAnimationFrames\":0")]
     [DataRow("\"MaxAnimationPixels\":0")]
     [DataRow("\"MaxProfileBytes\":0")]

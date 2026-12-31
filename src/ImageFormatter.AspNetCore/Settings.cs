@@ -213,6 +213,7 @@ internal sealed partial class Settings : IDisposable
         Require(o.MaxSourceBytes is not <= 0, nameof(o.MaxSourceBytes), positive);
         Require(o.MaxSourcePixels is not <= 0, nameof(o.MaxSourcePixels), positive);
         Require(o.MaxWorkingBytes is not <= 0, nameof(o.MaxWorkingBytes), positive);
+        Require(o.MaxTotalWorkingBytes is not <= 0, nameof(o.MaxTotalWorkingBytes), positive);
         Require(o.MaxJpegScans is not <= 0, nameof(o.MaxJpegScans), positive);
         Require(o.MaxAnimationFrames is not <= 0, nameof(o.MaxAnimationFrames), positive);
         Require(o.MaxAnimationPixels is not <= 0, nameof(o.MaxAnimationPixels), positive);
