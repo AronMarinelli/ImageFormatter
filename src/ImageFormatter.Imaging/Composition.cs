@@ -248,6 +248,7 @@ internal static partial class Composition
                 _ => null
             };
             using var canvas = Render(decoded ?? gif!.Current, metadata, layout, background, output, budget, token);
+            decoded?.Dispose();
             token.ThrowIfCancellationRequested();
             if (animation != null)
             {

@@ -79,7 +79,7 @@ internal sealed class ImageChunks : IDisposable
         int full = count / _itemsPerChunk;
         int tail = count % _itemsPerChunk;
         _chunks = new byte[full + (tail == 0 ? 0 : 1)][];
-        int bytes = allowPadding ? Math.Max(Size, itemBytes) : _itemsPerChunk * itemBytes;
+        int bytes = allowPadding || Pools(itemBytes) ? Math.Max(Size, itemBytes) : _itemsPerChunk * itemBytes;
         for (int i = 0; i < full; i++)
         {
             _chunks[i] = bytes == Size ? Pool.Rent() : new byte[bytes];
@@ -89,6 +89,14 @@ internal sealed class ImageChunks : IDisposable
             _chunks[full] = new byte[tail * itemBytes];
         }
     }
+
+    // Buffers of different widths can then use the same chunks one after the other. Otherwise the pool holds those of the last
+    // stage while the next one allocates.
+    private static bool Pools(int itemBytes) => itemBytes <= Size && Size % itemBytes <= Size / 8;
+
+    /// <summary>The bytes of a buffer without allowed padding, including the little that is lost for the sake of the pool.</summary>
+    public static long Capacity(int count, int itemBytes) =>
+        Pools(itemBytes) ? PaddedCapacity(count, itemBytes) : (long)count * itemBytes;
 
     public static long PaddedCapacity(int count, int itemBytes)
     {
