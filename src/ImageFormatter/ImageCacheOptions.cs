@@ -46,7 +46,7 @@ public interface IImageCache
     /// with original filename case. Strip query and fragment before decoding. A decoded # is a literal
     /// filename character, as in <c>/images/Blue sky#1.jpg</c>. A result that is being made meanwhile is not stored.</summary>
     /// <returns>The number of results removed. Zero when the cache is disabled.</returns>
-    /// <exception cref="ArgumentException">The path is not below a registered prefix.</exception>
+    /// <exception cref="ArgumentException">The path is not below a registered prefix or contains a question mark.</exception>
     /// <exception cref="IOException">At least one result could not be removed.</exception>
     public Task<int> RemoveAsync(string path, CancellationToken cancellationToken = default);
     /// <summary>Removes all stored results for this application on this instance, regardless of age.</summary>

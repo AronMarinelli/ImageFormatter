@@ -27,7 +27,18 @@ public static class ImageFormatterServiceCollectionExtensions
                 ConfigurationShape.Bind(section ?? config.GetSection("ImageFormatter"), options);
                 options.EndSettings();
             });
-            services.AddSingleton(provider => new Settings(provider, provider.GetRequiredService<IOptions<ImageFormatterOptions>>().Value));
+            services.AddSingleton(provider =>
+            {
+                var options = provider.GetRequiredService<IOptions<ImageFormatterOptions>>().Value;
+                try
+                {
+                    return new Settings(provider, options);
+                }
+                catch (ArgumentException error)
+                {
+                    throw new InvalidOperationException("Invalid ImageFormatter options. " + error.Message, error);
+                }
+            });
             services.AddSingleton<IImageCache, ImageCache>();
         }
         else if (section != null)

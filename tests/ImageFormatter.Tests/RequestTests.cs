@@ -298,6 +298,21 @@ public sealed class RequestTests
     }
 
     [TestMethod]
+    [DataRow("format=webp", 4097, 1, RequestErrorKind.Original)]
+    [DataRow("quality=50", 1, 4097, RequestErrorKind.Original)]
+    [DataRow("width=100", 10, 1000, RequestErrorKind.Original)]
+    [DataRow("max-width=4096&max-height=4097&format=webp", 4097, 5000, RequestErrorKind.Invalid)]
+    [DataRow("max-height=100", 5000, 100, RequestErrorKind.Original)]
+    [DataRow("width=4097", 10, 10, RequestErrorKind.Invalid)]
+    [DataRow("height=4097&width=1", 10, 10, RequestErrorKind.Invalid)]
+    public void ErrorNamesTheRequestOrTheOriginal(string query, int width, int height, object kind)
+    {
+        var parser = new ImageRequestParser(new());
+        Assert.IsFalse(parser.TryGetOutput(Parse(parser, query + "&enlarge=true"), width, height, ImageFileFormat.Jpeg, out _, out var error));
+        Assert.AreEqual(kind, error.Kind);
+    }
+
+    [TestMethod]
     public void RandomLayoutsRespectBoundsAndRatio()
     {
         var random = new Random(123);

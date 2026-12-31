@@ -94,11 +94,24 @@ public sealed partial class ServerTests
     [TestMethod]
     public void CodeCannotRegisterEmptyPreset()
     {
-        var error = Assert.ThrowsExactly<ArgumentException>(() =>
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
         {
             using var server = Server(o => o.Presets["none"] = new());
         });
         StringAssert.Contains(error.Message, "Presets:none");
+    }
+
+    [TestMethod]
+    [DataRow("MaxSizeBytes", "0")]
+    [DataRow("MinAge", "\"-00:00:01\"")]
+    [DataRow("MaxAge", "\"00:00:01\"")]
+    public void InvalidCacheOptionGivesTheDocumentedException(string name, string value)
+    {
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
+        {
+            using var server = Server(json: "{\"ImageFormatter\":{\"Cache\":{\"" + name + "\":" + value + "}}}");
+        });
+        StringAssert.Contains(error.Message, "Cache." + name);
     }
 
     [TestMethod]

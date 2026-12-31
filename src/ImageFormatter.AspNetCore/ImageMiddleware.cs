@@ -131,7 +131,14 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                     $"v1:{layout.Width}:{layout.Height}:{layout.Format}:{layout.Background.Hex}:{CssColor.Parse(field.TextColor)?.Hex}{settings.EncoderKey}:{field.Text}");
                 var drawingKey = settings.Cache.CreateKey("placeholder", variant);
                 result = await settings.Service.GetOrCreateAsync(drawingKey,
-                    ct => Task.FromResult(new Picture(Format: layout.Format, Bytes: settings.Conversion.Draw(layout, ct), Generated: true)), token).ConfigureAwait(false);
+                    ct => Task.FromResult(settings.Conversion.TryDraw(layout, ct) is { } bytes
+                        ? new Picture(Format: layout.Format, Bytes: bytes, Generated: true) : new Picture(Failure.Memory)), token).ConfigureAwait(false);
+                if (result.Failure != Failure.None)
+                {
+                    settings.Warn(drawingKey, "The placeholder", result.Failure);
+                    await next(context).ConfigureAwait(false);
+                    return;
+                }
                 response.StatusCode = 404;
                 break;
             case Failure.Unsupported:
@@ -154,7 +161,7 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                 await ErrorAsync(context, 422, "The image needs more working memory than allowed.").ConfigureAwait(false);
                 return;
             case Failure.Limit:
-                await ErrorAsync(context, 422, "The original exceeds a configured limit.").ConfigureAwait(false);
+                await ErrorAsync(context, 422, result.Message ?? "The original exceeds a configured limit.").ConfigureAwait(false);
                 return;
         }
 
@@ -176,7 +183,7 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
         var stream = result.Stream;
         headers.XContentTypeOptions = "nosniff";
         headers.CacheControl = response.StatusCode == 404 ? "no-store"
-            : result.Fallback != Failure.None ? "no-cache" : settings.Options.CacheControl;
+            : result.Fallback != Failure.None ? settings.FailedCacheControl : settings.Options.CacheControl;
         if (result.Type != null && settings.Options.PassThroughContentSecurityPolicy is { } policy)
         {
             headers.ContentSecurityPolicy = policy;

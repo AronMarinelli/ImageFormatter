@@ -58,8 +58,12 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     private readonly SemaphoreSlim _slots = new(options.MaxParallelResizes ?? int.MaxValue);
     private readonly SemaphoreSlim _writes = new(options.MaxPendingCacheWrites);
     private readonly CountdownEvent _running = new(1);
+    private readonly Dictionary<string, Refusal> _refusals = [];
     private long? _lastWarning;
     private int _version;
+
+    /// <summary>An original that could not be processed, recognised by its time and length.</summary>
+    private readonly record struct Refusal(int Version, DateTimeOffset Modified, long? Length, Picture Result);
 
     /// <summary>Time to store a large result before it is served from memory after all.</summary>
     internal TimeSpan StoreLimit { get; init; } = TimeSpan.FromSeconds(1);
@@ -91,7 +95,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         _writes.Dispose();
     }
 
-    /// <summary>Keeps the jobs of this moment from storing their result or sharing it with later visitors.</summary>
+    /// <summary>Keeps the jobs of this moment from storing their result or sharing it with later visitors, and forgets refusals.</summary>
     internal void Expire() => Interlocked.Increment(ref _version);
 
     internal async Task<Picture> GetAsync(IImageSource source, string path, CacheKey key, ImageRequest request,
@@ -116,7 +120,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
                 return original;
             }
         }
-        var result = await ShareAsync(key, ct => ResizeAsync(source, path, request, ct), token).ConfigureAwait(false);
+        var result = await ShareAsync(key, ct => ResizeAsync(source, path, key, request, ct), token).ConfigureAwait(false);
         if (options.FailedImages != FailedImagePolicy.Original || result.Failure is not (Failure.Damaged or Failure.Limit or Failure.Memory))
         {
             return result;
@@ -361,10 +365,15 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         }
     }
 
-    private readonly record struct Input(byte[]? Data, int Length, Failure Failure = Failure.None);
-
-    private async Task<Picture> ResizeAsync(IImageSource source, string path, ImageRequest request, CancellationToken token)
+    private readonly record struct Input(byte[]? Data, int Length, Picture? Refused = null)
     {
+        internal DateTimeOffset? Modified { get; init; }
+        internal long? Declared { get; init; }
+    }
+
+    private async Task<Picture> ResizeAsync(IImageSource source, string path, CacheKey key, ImageRequest request, CancellationToken token)
+    {
+        int version = Volatile.Read(ref _version);
         Input input;
         SemaphoreSlim reads;
         lock (_sync)
@@ -379,10 +388,10 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         {
             // A released slot can still reach a job that was cancelled while it waited.
             token.ThrowIfCancellationRequested();
-            input = await FromSourceAsync(() => ReadAsync(source, path, token), token).ConfigureAwait(false);
-            if (input.Failure != Failure.None)
+            input = await FromSourceAsync(() => ReadAsync(source, path, key, token), token).ConfigureAwait(false);
+            if (input.Refused is { } refused)
             {
-                return new(input.Failure);
+                return refused;
             }
             await _slots.WaitAsync(token).ConfigureAwait(false);
         }
@@ -393,7 +402,19 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         try
         {
             var data = input.Data!;
-            return Process(data.AsMemory(0, input.Length), request, token, data.Length == input.Length ? data : null);
+            var result = Process(data.AsMemory(0, input.Length), request, token, data.Length == input.Length ? data : null);
+            if (result.Failure != Failure.None && input.Modified is { } modified)
+            {
+                lock (_sync)
+                {
+                    if (_refusals.Count == 4096)
+                    {
+                        _refusals.Clear();
+                    }
+                    _refusals[key.Result] = new(version, modified, input.Declared, result);
+                }
+            }
+            return result;
         }
         finally
         {
@@ -401,25 +422,33 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         }
     }
 
-    private async Task<Input> ReadAsync(IImageSource source, string path, CancellationToken token)
+    private async Task<Input> ReadAsync(IImageSource source, string path, CacheKey key, CancellationToken token)
     {
         await using var original = await source.OpenAsync(path, token).ConfigureAwait(false);
         if (original == null)
         {
-            return new(null, 0, Failure.Missing);
+            return new(null, 0, new(Failure.Missing));
         }
 
         var (start, format) = await StartAsync(original, token).ConfigureAwait(false);
         if (format == null)
         {
-            return new(null, 0, Failure.Unsupported);
+            return new(null, 0, new(Failure.Unsupported));
+        }
+        lock (_sync)
+        {
+            if (_refusals.TryGetValue(key.Result, out var refusal) && refusal.Version == Volatile.Read(ref _version) &&
+                refusal.Modified == original.LastModified && refusal.Length == original.Length)
+            {
+                return new(null, 0, refusal.Result);
+            }
         }
         int limit = (int)Math.Min(options.MaxSourceBytes ?? long.MaxValue, Array.MaxLength);
         if (original.Length is long length)
         {
             if (length > limit)
             {
-                return new(null, 0, Failure.Limit);
+                return new(null, 0, new(Failure.Limit));
             }
             byte[] data = new byte[length];
             start.CopyTo(data, 0);
@@ -429,7 +458,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             {
                 throw ImageSourceException.WrongLength();
             }
-            return new(data, data.Length);
+            return new(data, data.Length) { Modified = original.LastModified, Declared = length };
         }
 
         using var buffer = new MemoryStream();
@@ -447,11 +476,11 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             int read = await original.Content.ReadAsync(buffer.GetBuffer().AsMemory(offset, size), token).ConfigureAwait(false);
             if (read == 0)
             {
-                return new(buffer.GetBuffer(), offset);
+                return new(buffer.GetBuffer(), offset) { Modified = original.LastModified };
             }
             buffer.SetLength(offset + read);
         }
-        return new(null, 0, Failure.Limit);
+        return new(null, 0, new(Failure.Limit));
     }
 
     private Picture Process(ReadOnlyMemory<byte> data, ImageRequest request, CancellationToken token, byte[]? owned = null)
@@ -469,7 +498,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             }
             if (!parser.TryGetOutput(request, info.Width, info.Height, info.Format, out var layout, out var error))
             {
-                return new(Failure.Size, Message: error.Message);
+                return new(error.Kind == RequestErrorKind.Original ? Failure.Limit : Failure.Size, Message: error.Message);
             }
             if (layout.IsOriginal && PlainImage.Matches(data.Span))
             {

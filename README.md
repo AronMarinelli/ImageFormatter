@@ -92,7 +92,7 @@ Each prefix has its own source. The rest of the address is the path within that 
 
 `AddAzureBlobContainer` is in `ImageFormatter.AzureBlob`. It accepts a connection string, an address with a SAS, an address with a `TokenCredential` such as a managed identity, or a `BlobContainerClient` of your own. It retries twice, briefly. Supply your own client for other settings.
 
-For anything else, implement `IImageSource`. Its method returns a stream, or null when the image does not exist. Give the time of the last change with the stream if you know it, because an original gets its `ETag` from that. `Identity` can name the place that the images come from, so that results stay usable when the application moves.
+For anything else, implement `IImageSource`. Its method returns a stream, or null when the image does not exist. Give the time of the last change with the stream if you know it, because an original gets its `ETag` from that, and an image that cannot be processed is then not tried again until it changes. All visitors share the results, so a source must not look at who asks: give each group of visitors its own prefix. `Identity` can name the place that the images come from, so that results stay usable when the application moves.
 
 An original is expected not to change once it is published, because stored results are used without asking the source. Give a new image a new address, or remove the old results with `IImageCache`.
 
@@ -108,7 +108,7 @@ options.PassThroughTypes[".tiff"] = "image/tiff";
 In a settings file: `"PassThroughTypes": { ".svg": "image/svg+xml" }`. The period is optional. Leave it out in the name of an environment variable or an app setting on Azure App Service, as in `ImageFormatter__PassThroughTypes__svg`.
 
 - A preset or another valid parameter has no effect on such a file. Rules for parameters and signatures still apply. With `ExceptBarePreset`, an address with only a preset therefore gives the original without a signature.
-- An SVG can contain scripts, and a browser runs them when someone opens its address. These files therefore get the header `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`. It also hides pictures inside an SVG when someone opens the address, but not when a page shows the SVG with `<img>`, and it can keep a browser from showing a PDF. Change it with `PassThroughContentSecurityPolicy`. Null in code, or `"none"` in a settings file, leaves it out.
+- An SVG can contain scripts, and a browser runs them when someone opens its address. These files therefore get the header `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`. It also hides pictures inside an SVG when someone opens the address, but not when a page shows the SVG with `<img>`, and it can keep a browser from showing a PDF. Change it with `PassThroughContentSecurityPolicy`. A misspelled directive is an error at start, because browsers ignore it without a warning. Null in code, or `"none"` in a settings file, leaves the header out.
 - They are streamed without limits and not stored in the cache on disk.
 - A JPEG, PNG, GIF or WebP with a listed extension is processed as usual.
 - Files with other extensions follow `UnsupportedFiles`.
@@ -192,8 +192,10 @@ Results are kept on local disk, so an image is made only once.
 The service `IImageCache` removes the results of one original, or everything:
 
 ```csharp
-int removed = await cache.RemoveAsync("/images/photo.jpg");
+int removed = await cache.RemoveAsync("/images/my photo.jpg");
 ```
+
+Give the path of the original: decoded, so with a space and not `%20`, and without parameters or path base.
 
 This works on the server that runs it. Browsers and content delivery networks keep their copies until they ask again. They then get a 304 only if the image is still the same.
 
@@ -226,11 +228,11 @@ string url = signer.Sign("/images/photo.jpg?width=400&format=webp");
 
 | Situation | Response |
 |---|---|
-| Invalid value, unknown preset, result larger than allowed | 400 |
+| Invalid value, unknown preset, or the address or preset asks for a larger size than allowed | 400 |
 | Parameter not allowed, signature missing or wrong | 403 |
-| Image does not exist | `MissingImagePath`, else the placeholder with status 404, else the next middleware |
+| Image does not exist | `MissingImagePath`, else the placeholder with status 404, else the next middleware. A placeholder that needs more memory than `MaxWorkingBytes` is skipped |
 | File is not a supported image | The file itself if `PassThroughTypes` has its extension, else 404 or the next middleware |
-| Image is damaged, exceeds a limit or needs more memory than `MaxWorkingBytes` | 422 with a text that says which, or the original if `FailedImages` is `Original` |
+| Image is damaged, exceeds a limit, needs more memory than `MaxWorkingBytes`, or is too large for a request that names no size | 422 with a text that says which, or the original if `FailedImages` is `Original` |
 | The source fails, for example because storage cannot be reached | 500 |
 
 Images have an `ETag` that follows their content, and `If-None-Match` gives a 304.

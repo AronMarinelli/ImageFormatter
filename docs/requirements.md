@@ -79,8 +79,9 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 | Signed addresses: off, required for everything except a bare preset, or required always | off |
 | Signing keys: one or more, so that a key can be replaced without breaking addresses in use | none |
 
-- The only fixed bounds are those of a file format, such as 16,383 pixels per side for WebP. Exceeding one is a 400 that says so.
-- The redirect for a missing image keeps the query, so the replacement gets the same size and format. The built-in placeholder is drawn at the requested size, so its text stays sharp. The text wraps and shrinks to fit, and is left out when the image is too small to read it. A `background` in the query takes precedence over the configured background. If the replacement is missing too, the answer is a 404 and not another redirect.
+- The only fixed bounds are those of a file format, such as 16,383 pixels per side for WebP. Asking for more is a 400 that says so, like asking for more than the maximum output size.
+- When the request does not ask for too much, but the result would be too large because the original is, that counts as an image that exceeds a limit. An example is a preset with only a format, used for a very large photograph.
+- The redirect for a missing image keeps the query, so the replacement gets the same size and format. The built-in placeholder is drawn at the requested size, so its text stays sharp. The text wraps and shrinks to fit, and is left out when the image is too small to read it. A `background` in the query takes precedence over the configured background. If the replacement is missing too, the answer is a 404 and not another redirect. A placeholder that would need more working memory than allowed is skipped, and that is logged once.
 - Anything specific to a host, such as rewriting addresses, is ordinary middleware in the host.
 
 ## Sources
@@ -117,7 +118,7 @@ A host can list extensions with a content type, such as `.svg` with `image/svg+x
 - It has the same `ETag`, 304, `HEAD`, `Content-Length` and `Cache-Control` as an untouched original. The limit on source bytes does not apply, and it is not stored in the disk cache.
 - An invalid parameter, a parameter that is not allowed and a missing signature are refused before the source is asked.
 - It gets a `Content-Security-Policy` that blocks scripts, because a browser runs the scripts in an SVG that someone opens. The host can change or omit it. Processed images do not get one.
-- An extension or content type in the wrong form is an error at start, and so is a policy that a browser would ignore. The period of an extension is optional.
+- An extension or content type in the wrong form is an error at start, and so is a policy with a directive that browsers do not know. The period of an extension is optional, and an extension with and without it is the same entry. If one settings file has it with the period and another without, the one without is used.
 - A signature is required where it is for an image. An address with only a preset is exempt if the host exempts bare presets, although it gives the original.
 - The content is recognised from the first bytes. An unsupported file is never read into memory as a whole, whether it is listed or not.
 
@@ -150,6 +151,7 @@ A signature stops visitors from composing addresses of their own, for example th
 
 - Simultaneous requests for the same new result cause one job.
 - Resizes run in parallel up to the configured number. The rest wait.
+- An image that cannot be processed is remembered, and tried again only when its time or length changes, or after the host removes results. Repeated requests for it then cost no more than for any other image. This needs a source that gives the time of the last change.
 - Limits are checked before memory is allocated. They are on by default, because without them a single address or a small crafted file can use up all memory.
 - Work stops when the visitor disconnects, unless another request waits for the same result.
 - Every source refuses path traversal.
@@ -179,7 +181,7 @@ Lifecycle:
 
 Removing on purpose:
 
-- The host can remove all results of one original, or everything, through a service. It returns the number removed and fails when a file remains. A result that is being made at that moment is not stored, also when another process that shares the folder makes it. An endpoint for it is up to the host, because it needs authorisation.
+- The host can remove all results of one original, or everything, through a service. It takes the decoded path of the original and refuses one with parameters. It returns the number removed and fails when a file remains. A result that is being made at that moment is not stored, also when another process that shares the folder makes it. An endpoint for it is up to the host, because it needs authorisation.
 - This works on the instance that runs it. Other instances, content delivery networks and browsers keep their copies, so a changed image should get a new address.
 
 Safety:

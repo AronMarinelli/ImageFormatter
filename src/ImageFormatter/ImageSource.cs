@@ -3,7 +3,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace ImageFormatter;
 
-/// <summary>Implementations must support concurrent opens.</summary>
+/// <summary>Implementations must support concurrent opens. All visitors share the result for a path, in memory and in the cache,
+/// so the original must not depend on who asks, such as on the host name or the user. Use a prefix for each group instead.</summary>
 public interface IImageSource
 {
     /// <summary>
@@ -24,7 +25,7 @@ public interface IImageSource
 }
 
 /// <summary>Owns the readable stream, initially at byte zero. An unchanged original gets an ETag from LastModified and Length,
-/// and none without LastModified.</summary>
+/// and none without LastModified. Without it, an image that cannot be processed is also tried again for every request.</summary>
 public sealed class ImageOriginal(Stream content, long? length = null, DateTimeOffset? lastModified = null)
     : IDisposable, IAsyncDisposable
 {

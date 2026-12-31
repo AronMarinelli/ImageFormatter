@@ -1,3 +1,5 @@
+using ImageFormatter.Imaging;
+
 namespace ImageFormatter.Tests;
 
 [TestClass]
@@ -29,6 +31,7 @@ public sealed class ServiceTests
         internal readonly TaskCompletionSource Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal MemoryStream? Stream;
         internal long? Length;
+        internal DateTimeOffset? Modified;
 
         public async ValueTask<ImageOriginal?> OpenAsync(string path, CancellationToken cancellationToken)
         {
@@ -41,7 +44,7 @@ public sealed class ServiceTests
             try
             {
                 await Resume.Task.WaitAsync(cancellationToken);
-                return new(Stream ?? new MemoryStream([255, 216, 0, 0, 0, 0, 0, 0]), Length);
+                return new(Stream ?? new MemoryStream([255, 216, 0, 0, 0, 0, 0, 0]), Length, Modified);
             }
             finally
             {
@@ -71,6 +74,8 @@ public sealed class ServiceTests
 
         internal Task<Picture> Run(string path, CancellationToken token = default) =>
             _service.GetAsync(Source, path, _cache.CreateKey(path, "small"), new() { Width = 2 }, token);
+
+        internal void Expire() => _service.Expire();
 
         public void Dispose()
         {
@@ -388,6 +393,73 @@ public sealed class ServiceTests
         pipeline.Converter.Frames = 1001;
         Assert.AreEqual(Failure.Limit, (await pipeline.Run("a")).Failure);
         Assert.AreEqual(0, pipeline.Converter.Calls);
+    }
+
+    [TestMethod]
+    public async Task FailedImageIsNotTriedAgainUntilItChanges()
+    {
+        using var pipeline = new Pipeline();
+        pipeline.Source.Resume.SetResult();
+        pipeline.Converter.DuringEncode = _ => throw new InvalidImageException("Damaged");
+        async Task Try(int conversions, string path = "a")
+        {
+            Assert.AreEqual(Failure.Damaged, (await pipeline.Run(path)).Failure);
+            Assert.AreEqual(conversions, pipeline.Converter.Calls);
+        }
+
+        await Try(1);
+        await Try(2);
+        pipeline.Source.Modified = DateTimeOffset.UnixEpoch;
+        await Try(3);
+        await Try(3);
+        await Try(4, "b");
+        await Try(3 + 1);
+        pipeline.Source.Modified = DateTimeOffset.UnixEpoch.AddTicks(1);
+        await Try(5);
+        await Try(5);
+        pipeline.Source.Length = 8;
+        await Try(6);
+        await Try(6);
+        pipeline.Expire();
+        await Try(7);
+        await Try(7);
+
+        pipeline.Converter.DuringEncode = null;
+        Assert.AreEqual(Failure.Damaged, (await pipeline.Run("a")).Failure);
+        pipeline.Source.Modified = DateTimeOffset.UnixEpoch.AddDays(1);
+        Assert.AreEqual(Failure.None, (await pipeline.Run("a")).Failure);
+    }
+
+    [TestMethod]
+    public async Task FailureDuringARemovalIsNotKept()
+    {
+        using var pipeline = new Pipeline();
+        pipeline.Source.Resume.SetResult();
+        pipeline.Source.Modified = DateTimeOffset.UnixEpoch;
+        pipeline.Converter.DuringEncode = _ =>
+        {
+            pipeline.Expire();
+            throw new InvalidImageException("Damaged");
+        };
+        await pipeline.Run("a");
+        await pipeline.Run("a");
+        Assert.AreEqual(2, pipeline.Converter.Calls);
+    }
+
+    [TestMethod]
+    public async Task RememberedFailuresAreBounded()
+    {
+        using var pipeline = new Pipeline();
+        pipeline.Source.Resume.SetResult();
+        pipeline.Source.Modified = DateTimeOffset.UnixEpoch;
+        pipeline.Converter.Frames = 1001;
+        for (int i = 0; i <= 4096; i++)
+        {
+            await pipeline.Run(FormattableString.Invariant($"{i}"));
+        }
+        pipeline.Converter.Frames = 1;
+        Assert.AreEqual(Failure.None, (await pipeline.Run("0")).Failure);
+        Assert.AreEqual(Failure.Limit, (await pipeline.Run("4096")).Failure);
     }
 
     private sealed class SlowCache(CacheKey slow) : IResultStorage

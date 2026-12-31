@@ -42,13 +42,13 @@ public sealed class ImageFormatterOptions
     /// PassThrough delegates to the next middleware.</summary>
     public UnsupportedFilePolicy UnsupportedFiles { get; set; }
     /// <summary>Images that are damaged, exceed a limit or need more than MaxWorkingBytes give 422 by default. Original sends the
-    /// original unchanged instead, whatever its size, with its metadata and with no-cache.</summary>
+    /// original unchanged instead, whatever its size, with its metadata and with no-cache next to a no-store or private of CacheControl.</summary>
     public FailedImagePolicy FailedImages { get; set; }
     /// <summary>Extensions such as .svg or svg, mapped to the content type of files that are not JPEG, PNG, GIF or WebP. Such a file is
     /// streamed unchanged from its source, also when the address has parameters. Takes precedence over UnsupportedFiles. Initially empty.</summary>
-    public IDictionary<string, string> PassThroughTypes { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public IDictionary<string, string> PassThroughTypes { get; } = new Dictionary<string, string>(new ExtensionComparer());
     /// <summary>Content-Security-Policy for files of PassThroughTypes. Null omits it. Initially allows inline styles only and blocks scripts,
-    /// because a browser that opens an SVG directly runs the scripts in it.</summary>
+    /// because a browser that opens an SVG directly runs the scripts in it. A directive that is unknown to a browser is an error at start.</summary>
     public string? PassThroughContentSecurityPolicy { get; set; } = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
     /// <summary>Rooted local replacement path without a query. Null (the default) skips redirection.</summary>
     public string? MissingImagePath { get; set; }
@@ -64,10 +64,12 @@ public sealed class ImageFormatterOptions
     /// <summary>Local disk cache, enabled by default. Storage failures do not fail a response.</summary>
     public ImageCacheOptions Cache { get; } = new();
 
-    /// <summary>Maximum generated width in pixels, initially 4096. Null disables the host limit. Excess gives 400.</summary>
+    /// <summary>Maximum generated width in pixels, initially 4096. Null disables the host limit. Excess gives 400,
+    /// or 422 when no such size was asked for and the original is the cause.</summary>
     public int? MaxOutputWidth { get; set; } = 4096;
 
-    /// <summary>Maximum generated height in pixels, initially 4096. Null disables the host limit. Excess gives 400.</summary>
+    /// <summary>Maximum generated height in pixels, initially 4096. Null disables the host limit. Excess gives 400,
+    /// or 422 when no such size was asked for and the original is the cause.</summary>
     public int? MaxOutputHeight { get; set; } = 4096;
 
     /// <summary>Fallback settings for requests that supply at least one value.</summary>
@@ -130,6 +132,14 @@ public sealed class ImageFormatterOptions
                 Names.Remove(parameter);
             }
         }
+    }
+
+    /// <summary>The period is optional, so a setting with it and code without it are the same entry.</summary>
+    private sealed class ExtensionComparer : IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y) => Name(x).Equals(Name(y), StringComparison.OrdinalIgnoreCase);
+        public int GetHashCode(string obj) => string.GetHashCode(Name(obj), StringComparison.OrdinalIgnoreCase);
+        private static ReadOnlySpan<char> Name(string? extension) => extension is ['.', ..] ? extension.AsSpan(1) : extension;
     }
 
     internal static void ValidateParameter(ImageParameters parameter, string entry)
@@ -196,5 +206,6 @@ public sealed class ImagePreset
 public enum ImageFileFormat { Jpeg = 1, Png = 2, Gif = 4, WebP = 8 }
 public enum EncodingEffort { Fast = 1, Thorough = 2 }
 public enum ImageFit { Contain = 1, Inside = 2 }
-internal enum RequestErrorKind { Invalid, NotPermitted }
+/// <summary>Original means that the request is valid, but not for an original of this size.</summary>
+internal enum RequestErrorKind { Invalid, NotPermitted, Original }
 internal sealed record RequestError(RequestErrorKind Kind, string Message);

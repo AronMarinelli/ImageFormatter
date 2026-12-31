@@ -362,6 +362,8 @@ public sealed partial class ServerTests
 
     [TestMethod]
     [DataRow("sandbox", "sandbox")]
+    [DataRow("Default-SRC 'none';", "Default-SRC 'none';")]
+    [DataRow("script-src 'none', style-src 'self'; frame-ancestors 'self'", "script-src 'none', style-src 'self'; frame-ancestors 'self'")]
     [DataRow(null, "default-src 'self'")]
     public async Task HostChoosesThePolicyForListedFiles(string? policy, string expected)
     {
@@ -378,6 +380,32 @@ public sealed partial class ServerTests
         });
         Assert.AreEqual(200, context.Response.StatusCode);
         Assert.AreEqual(expected, context.Response.Headers.ContentSecurityPolicy.ToString());
+    }
+
+    [TestMethod]
+    [DataRow(".svg", "SVG")]
+    [DataRow("svg", ".svg")]
+    public async Task CodeWinsFromAnExtensionInAnotherSpelling(string file, string code)
+    {
+        using var server = Server(o =>
+        {
+            Assert.AreEqual("image/x-file", o.PassThroughTypes[code]);
+            o.PassThroughTypes[code] = "image/svg+xml";
+        }, json: "{\"ImageFormatter\":{\"PassThroughTypes\":{\"" + file + "\":\"image/x-file\"}}}", register: b => b.AddSource("/remote", new Files()));
+        using var client = server.GetTestClient();
+        using var drawing = await client.GetAsync("/remote/logo.svg");
+        Assert.AreEqual("image/svg+xml", drawing.Content.Headers.ContentType!.ToString());
+    }
+
+    [TestMethod]
+    public async Task ASettingWithoutThePeriodReplacesOneOfTheFile()
+    {
+        using var server = Server(json: """
+            {"ImageFormatter":{ "PassThroughTypes":{ "svg":"image/svg+xml", ".svg":"image/x-file" } }}
+            """, register: b => b.AddSource("/remote", new Files()));
+        using var client = server.GetTestClient();
+        using var drawing = await client.GetAsync("/remote/logo.svg");
+        Assert.AreEqual("image/svg+xml", drawing.Content.Headers.ContentType!.ToString());
     }
 
     [TestMethod]

@@ -11,6 +11,10 @@ internal sealed class ImageCache(Settings settings) : IImageCache
         {
             throw new ArgumentException($"The path '{path}' is not below a registered prefix.", nameof(path));
         }
+        if (path.Contains('?'))
+        {
+            throw new ArgumentException($"The path '{path}' contains a question mark. Supply the path of the original, without parameters.", nameof(path));
+        }
         return ExpireAsync(() => settings.Cache.RemoveAsync(settings.Place(prefix, rest), cancellationToken));
     }
 

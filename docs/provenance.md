@@ -21,6 +21,7 @@ ImageFormatter is MIT-licensed and must stay free of other people's copyrighted 
 | Case of file names on Windows | [RtlUpcaseUnicodeChar](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlupcaseunicodechar); files that we made on NTFS, one for each character | API contract and observed behaviour only |
 | Linux ABI | Installed system headers fcntl.h, sys/stat.h and sys/statvfs.h | Flag values and field offsets only |
 | Named colours | [W3C CSS Color 4, sections 6.1 and 6.2](https://www.w3.org/TR/css-color-4/#named-colors) | Keyword and channel values only |
+| Content security policy | [W3C CSP Level 3, sections 6.1 to 6.6](https://www.w3.org/TR/CSP3/#csp-directives), [W3C Trusted Types](https://www.w3.org/TR/trusted-types/) | Names of directives only |
 | JPEG | ITU-T T.81; JFIF 1.02 (ITU-T T.871); application segments (ITU-T T.872) | Specification text; do not reproduce the document |
 | PNG | [W3C PNG, third edition](https://www.w3.org/TR/png-3/) | W3C Recommendation |
 | GIF | [GIF89a specification](https://www.w3.org/Graphics/GIF/spec-gif89a.txt) | Free licence for use in software; the documentation must name CompuServe as the owner, see `THIRD-PARTY-NOTICES.md` |

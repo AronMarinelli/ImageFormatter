@@ -18,6 +18,8 @@ internal sealed partial class Settings : IDisposable
     internal ImageService Service { get; }
     internal Conversion Conversion { get; }
     internal string EncoderKey { get; }
+    /// <summary>For an original in place of a failed image: not longer or more widely stored than the host allows for the image itself.</summary>
+    internal string FailedCacheControl { get; }
     internal Dictionary<string, IImageSource> Sources { get; } = new(StringComparer.OrdinalIgnoreCase);
     private readonly (PathString Path, string Prefix)[] _prefixes;
     private readonly string _contentRoot;
@@ -33,6 +35,8 @@ internal sealed partial class Settings : IDisposable
         Options = options;
         _log = provider.GetRequiredService<ILogger<Settings>>();
         Validate(options);
+        var control = options.CacheControl == null ? new() : CacheControlHeaderValue.Parse(options.CacheControl);
+        FailedCacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = control.NoStore, Private = control.Private }.ToString();
         Parser = new(options);
         _presetNames.Add(ImageRequestParser.Normalize(options.Names.TryGetValue(ImageParameters.Preset, out var preset) ? preset : "preset"));
         foreach (var (alias, parameter) in options.Aliases)
@@ -69,7 +73,7 @@ internal sealed partial class Settings : IDisposable
         cache.Folder = Path.GetFullPath(cache.Folder, _contentRoot);
         Cache = new(cache, host.ApplicationName, TimeProvider.System, ex => Storage(_log, ex));
         Conversion = new(options);
-        EncoderKey = FormattableString.Invariant($":{options.Effort}:{options.GifDithering}:{options.GifAlphaThreshold}{(options.AllowTruncatedJpeg ? ":truncated" : "")}");
+        EncoderKey = FormattableString.Invariant($":{options.Effort}:{options.GifDithering}:{options.GifAlphaThreshold}:{options.MaxProfileBytes}{(options.AllowTruncatedJpeg ? ":truncated" : "")}");
         Service = new(options, Parser, new ResultStorage(Cache), Conversion,
             (key, picture, elapsed) => Made(_log, key.Result, picture.Format!.Value, picture.Bytes!.Length, elapsed.TotalMilliseconds),
             () => Backlog(_log), provider.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout);
@@ -103,7 +107,7 @@ internal sealed partial class Settings : IDisposable
             $"{identity.Length}:{identity}{prefix}/{(source is FolderImageSource ? FolderImageSource.Canonical(rest) : rest)}");
     }
 
-    internal void Warn(CacheKey key, PathString path, Failure failure)
+    internal void Warn(CacheKey key, string? path, Failure failure)
     {
         lock (_sync)
         {
@@ -190,6 +194,15 @@ internal sealed partial class Settings : IDisposable
         }
     }
 
+    // Content Security Policy Level 3 sections 6.1 to 6.6, and Trusted Types.
+    private static readonly HashSet<string> Directives = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "base-uri", "block-all-mixed-content", "child-src", "connect-src", "default-src", "font-src", "form-action", "frame-ancestors",
+        "frame-src", "img-src", "manifest-src", "media-src", "object-src", "report-to", "report-uri", "require-trusted-types-for",
+        "sandbox", "script-src", "script-src-attr", "script-src-elem", "style-src", "style-src-attr", "style-src-elem",
+        "trusted-types", "upgrade-insecure-requests", "webrtc", "worker-src"
+    };
+
     private static bool IsHeader(string value) => Ascii.IsValid(value) && !value.Any(char.IsControl);
 
     private static void Validate(ImageFormatterOptions o)
@@ -215,13 +228,19 @@ internal sealed partial class Settings : IDisposable
             Require(extension.Length != 1 && Path.GetExtension("a" + extension) == extension && FolderImageSource.ValidSegment("a" + extension) &&
                 type != null && IsHeader(type) && !type.Contains('*') && MediaTypeHeaderValue.TryParse(type, out _),
                 nameof(o.PassThroughTypes), $"correct '{name}'. An entry has the form \".svg\": \"image/svg+xml\"");
-            Require(name == extension || !o.PassThroughTypes.ContainsKey(extension), nameof(o.PassThroughTypes),
-                $"list '{name}' only once, with or without the period");
         }
-        // A browser ignores a policy of one unknown word, such as "none" or "off", without a warning.
-        Require(o.PassThroughContentSecurityPolicy is not { } policy || (IsHeader(policy) && policy.Split(';', StringSplitOptions.TrimEntries)
-            .Any(directive => directive.Contains(' ') || directive.Equals("sandbox", StringComparison.OrdinalIgnoreCase))),
-            nameof(o.PassThroughContentSecurityPolicy), "use a valid Content-Security-Policy, or null in code and \"none\" in a settings file");
+        if (o.PassThroughContentSecurityPolicy is { } policy)
+        {
+            // A comma separates two policies in one header.
+            var directives = policy.Split([';', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            Require(IsHeader(policy) && directives.Length != 0, nameof(o.PassThroughContentSecurityPolicy),
+                "use a valid Content-Security-Policy, or null in code and \"none\" in a settings file");
+            // A browser ignores an unknown directive without a warning, and scripts then run.
+            string? unknown = directives.Select(directive => directive.Split(' ')[0]).FirstOrDefault(name => !Directives.Contains(name));
+            Require(unknown == null,
+                nameof(o.PassThroughContentSecurityPolicy), $"correct '{unknown}', which browsers do not know. " +
+                "Use null in code or \"none\" in a settings file to send no policy");
+        }
         Require(Enum.IsDefined(o.Signatures), nameof(o.Signatures), "use Off, ExceptBarePreset or Always");
         Require(o.CacheControl == null || (IsHeader(o.CacheControl)
             && CacheControlHeaderValue.TryParse(o.CacheControl, out _)), nameof(o.CacheControl), "use a valid Cache-Control value");

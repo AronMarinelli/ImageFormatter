@@ -390,7 +390,6 @@ public sealed partial class ServerTests
     [DataRow("\"Cache\":{\"RetryDelay\":\"30\"}")]
     [DataRow("\"Folders\":{\"/folder\":\"non-existent-folder\"}")]
     [DataRow("\"CacheControl\":\"bad\\r\\nvalue\"")]
-    [DataRow("\"PassThroughTypes\":{\"svg\":\"image/svg+xml\",\".SVG\":\"image/svg+xml\"}")]
     [DataRow("\"PassThroughTypes\":{\"tar.gz\":\"application/gzip\"}")]
     [DataRow("\"PassThroughTypes\":{\"\":\"image/svg+xml\"}")]
     [DataRow("\"PassThroughTypes\":{\".\":\"image/svg+xml\"}")]
@@ -406,6 +405,14 @@ public sealed partial class ServerTests
     [DataRow("\"PassThroughContentSecurityPolicy\":\"\"")]
     [DataRow("\"PassThroughContentSecurityPolicy\":\"unlimited\"")]
     [DataRow("\"PassThroughContentSecurityPolicy\":\" ; off;\"")]
+    [DataRow("\"PassThroughContentSecurityPolicy\":\" ; ;\"")]
+    [DataRow("\"PassThroughContentSecurityPolicy\":\"no policy\"")]
+    [DataRow("\"PassThroughContentSecurityPolicy\":\"default_src 'none'\"")]
+    [DataRow("\"PassThroughContentSecurityPolicy\":\"default-src: 'none'\"")]
+    [DataRow("\"PassThroughContentSecurityPolicy\":\"style-src 'none'; scrpt-src 'none'\"")]
+    [DataRow("\"PassThroughContentSecurityPolicy\":\"style-src 'none', scrpt-src 'none'\"")]
+    [DataRow("\"MaxOutputWidth\":0")]
+    [DataRow("\"Aliases\":{\"width\":\"Height\"}")]
     [DataRow("\"Unknown\":true")]
     public void Startup(string property)
     {
@@ -414,7 +421,7 @@ public sealed partial class ServerTests
         {
             using var server = Server(json: "{\"ImageFormatter\":{" + property + "}}");
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        catch (InvalidOperationException ex)
         {
             failure = ex;
         }

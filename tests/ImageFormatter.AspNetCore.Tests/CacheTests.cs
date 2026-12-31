@@ -85,6 +85,7 @@ public sealed partial class ServerTests
         Assert.AreEqual(0, await cache.RemoveAsync("/disk/a.jpg"));
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => cache.RemoveAsync("/elsewhere/a.jpg"));
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => cache.RemoveAsync("disk/a.jpg"));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => cache.RemoveAsync("/disk/a.jpg" + Small));
         await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => cache.RemoveAsync(null!));
     }
 
@@ -105,6 +106,20 @@ public sealed partial class ServerTests
         Assert.IsFalse(pictures[0].SequenceEqual(pictures[1]));
         Assert.HasCount(2, site.Stored);
         Assert.HasCount(1, Directory.GetDirectories(site.Cache));
+    }
+
+    [TestMethod]
+    public async Task AnotherProfileLimitGivesItsOwnPictures()
+    {
+        using var site = new Site();
+        site.Put("a.jpg", Photo);
+        for (int i = 0; i < 2; i++)
+        {
+            using var host = site.Start(configure: o => o.MaxProfileBytes = i == 0 ? 1 : null);
+            using var client = host.GetTestClient();
+            await client.GetByteArrayAsync("/disk/a.jpg" + Small);
+            site.AwaitStored(i + 1);
+        }
     }
 
     [TestMethod]
@@ -504,6 +519,73 @@ public sealed partial class ServerTests
         Assert.AreEqual(HttpStatusCode.Gone, missing.StatusCode);
         using var failed = await client.GetAsync("/img/throws?width=10");
         Assert.AreEqual(HttpStatusCode.InternalServerError, failed.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow(null, "no-cache")]
+    [DataRow("no-store", "no-store,no-cache")]
+    [DataRow("private, max-age=60", "no-cache,private")]
+    [DataRow("private, no-store", "no-store,no-cache,private")]
+    public async Task OriginalInPlaceOfAFailedImageKeepsTheRulesForStoring(string? host, string expected)
+    {
+        using var server = Server(o =>
+        {
+            o.FailedImages = FailedImagePolicy.Original;
+            o.CacheControl = host;
+        });
+        using var client = server.GetTestClient();
+        using var response = await client.GetAsync("/img/bad?width=10");
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        var sent = string.Join(',', response.Headers.GetValues("Cache-Control")).Split(',', StringSplitOptions.TrimEntries);
+        CollectionAssert.AreEquivalent(expected.Split(','), sent);
+    }
+
+    [TestMethod]
+    [DataRow(FailedImagePolicy.Error, 422)]
+    [DataRow(FailedImagePolicy.Original, 200)]
+    public async Task OriginalTooLargeForAPresetWithoutASizeCountsAsFailed(FailedImagePolicy policy, int status)
+    {
+        using var server = Server(o =>
+        {
+            o.FailedImages = policy;
+            o.MaxOutputWidth = 10;
+            o.Presets["webp"] = new() { Format = ImageFileFormat.WebP };
+        });
+        using var client = server.GetTestClient();
+        using var response = await client.GetAsync("/img/x?preset=webp");
+        Assert.AreEqual(status, (int)response.StatusCode);
+        if (status == 200)
+        {
+            CollectionAssert.AreEqual(Photo, await response.Content.ReadAsByteArrayAsync());
+        }
+        else
+        {
+            Assert.Contains("dimensions", await response.Content.ReadAsStringAsync());
+        }
+        using var asked = await client.GetAsync("/img/x?width=11");
+        Assert.AreEqual(HttpStatusCode.BadRequest, asked.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task PlaceholderWithoutEnoughMemoryLeavesTheRequestToTheHost()
+    {
+        using var capture = new Messages();
+        using var server = Server(o =>
+        {
+            o.Placeholder.Enabled = true;
+            o.MaxWorkingBytes = 1 << 20;
+        }, register: b => b.Services.AddLogging(logging => logging.AddProvider(capture)));
+        using var client = server.GetTestClient();
+        foreach (var format in Enum.GetValues<ImageFileFormat>())
+        {
+            using var large = await client.GetAsync("/img/missing?width=4096&height=4096&format=" + format);
+            Assert.AreEqual(HttpStatusCode.Gone, large.StatusCode);
+        }
+        Assert.AreEqual("The placeholder needs more working memory than MaxWorkingBytes or .NET allows",
+            capture.All.Single(m => m.Contains("memory", StringComparison.Ordinal)));
+        using var small = await client.GetAsync("/img/missing?width=40&height=40");
+        Assert.AreEqual(HttpStatusCode.NotFound, small.StatusCode);
+        Assert.AreEqual("image/png", small.Content.Headers.ContentType!.ToString());
     }
 
     private sealed class Messages : ILogger, ILoggerProvider

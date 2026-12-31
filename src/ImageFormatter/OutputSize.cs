@@ -54,12 +54,12 @@ internal sealed partial class ImageRequestParser
         output = null;
         if (!request.IsOriginal && (canvasWidth > formatLimit || canvasHeight > formatLimit))
         {
-            error = new(RequestErrorKind.Invalid, FormattableString.Invariant($"{format} supports at most {formatLimit} pixels per side."));
+            error = new(Cause(formatLimit, formatLimit), FormattableString.Invariant($"{format} supports at most {formatLimit} pixels per side."));
             return false;
         }
         if (!request.IsOriginal && (canvasWidth > _maxWidth || canvasHeight > _maxHeight))
         {
-            error = new(RequestErrorKind.Invalid, "Output exceeds the configured dimensions.");
+            error = new(Cause(_maxWidth, _maxHeight), "Output exceeds the configured dimensions.");
             return false;
         }
 
@@ -71,6 +71,9 @@ internal sealed partial class ImageRequestParser
             request.Background ?? (format == ImageFileFormat.Jpeg ? RgbaColor.White : default), original);
         error = null;
         return true;
+
+        RequestErrorKind Cause(int? maxWidth, int? maxHeight) =>
+            width > maxWidth || height > maxHeight ? RequestErrorKind.Invalid : RequestErrorKind.Original;
     }
 
     private static int? Bound(int? target, int? maximum) =>

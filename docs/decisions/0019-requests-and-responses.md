@@ -98,6 +98,24 @@ file or a higher limit takes effect at once, and the ETag of the original, so
 that a browser does not fetch it again meanwhile. Log it, also for a limit,
 because the page itself no longer shows that something is wrong. Values that are
 invalid or too large in the address stay a 400, and a failing source a 500.
+Keep no-store and private of the host next to no-cache: the original is no less
+private than the image that was asked for.
+
+A size that is too large has two possible causes. When the width or height that
+is asked for exceeds the limit, the address is wrong, whatever the original: 400.
+Otherwise the original is the cause, as with a preset that only sets a format.
+That is a limit like the others: 422, or the original with FailedImages.
+
+Remember why an original could not be processed. A browser asks again on every
+view because of no-cache or no-store, and finding the damage near the end of a
+large photograph takes as long as decoding all of it: 300 to 650 ms for 48
+million pixels, against 1 ms for a stored result. Recognise the original by its
+time and length, like its ETag, so that a repaired file shows at once. This costs
+one open of the source for each request, or two when the original is sent.
+Without a time there is nothing to compare, and the image is tried again. Forget
+everything when the host removes results, so that a file replaced within
+the same tick of the clock can be helped too. Keep at most 4096 of these, then
+start over.
 
 ## Files that are passed on
 
@@ -107,7 +125,8 @@ source. The content decides first: a supported image under a listed extension
 is processed, because an extension can be wrong. The name decides only for
 unknown content. Compare the last extension without case. An extension with
 two dots can never match, so refuse it at start. Accept an extension without
-its dot, because some hosts do not allow a dot in the name of a setting.
+its dot, because some hosts do not allow a dot in the name of a setting. Both
+spellings are one entry, so code and settings can replace each other.
 
 - Take the content type from the list. A source can carry any type that somebody
   gave the file when uploading it.
@@ -132,9 +151,11 @@ its dot, because some hosts do not allow a dot in the name of a setting.
   blocks scripts, forms and anything loaded from elsewhere, including pictures
   that a drawing embeds as data. The sandbox can also stop a viewer inside the
   browser, such as for PDF. A host with such files sets its own policy.
-- Refuse a policy without a single directive that has a value, apart from
-  sandbox. A browser ignores a word such as none without a warning, and scripts
-  then run. In a settings file, where null is not possible, none omits the policy.
+- Refuse a policy with a directive that is not in the specifications. A browser
+  ignores it without a warning, so with default_src instead of default-src the
+  scripts run. A host that needs a newer directive sets the policy to null and
+  sends the header itself. In a settings file, where null is not possible, none
+  omits the policy.
 - Omit the policy for processed images. Their fixed type and nosniff leave
   nothing that could run.
 
@@ -164,7 +185,9 @@ Placeholder jobs use the same queue and storage, in a namespace outside
 rooted source paths. Key by the canvas size, format, effective RGBA colours,
 encoder options and text. Results of originals carry the same encoder options
 in their key, so changing one does not serve files made with the former value.
-A cached drawing remains a 404 with no-store to visitors.
+A cached drawing remains a 404 with no-store to visitors. A drawing that needs
+more than MaxWorkingBytes is skipped, and the next middleware answers as it does
+without a placeholder.
 
 ## Many visitors at once
 

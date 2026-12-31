@@ -64,6 +64,19 @@ internal sealed class Conversion(ImageFormatterOptions options) : IConversion
 
     internal static void ValidateText(string text) => Placeholder.ValidateText(text);
 
+    /// <summary>Null when the picture needs more working memory than allowed.</summary>
+    internal byte[]? TryDraw(OutputLayout layout, CancellationToken token)
+    {
+        try
+        {
+            return Draw(layout, token);
+        }
+        catch (InvalidImageException ex) when (ex.Problem == ImageProblem.Memory)
+        {
+            return null;
+        }
+    }
+
     internal byte[] Draw(OutputLayout layout, CancellationToken token)
     {
         var field = options.Placeholder;
