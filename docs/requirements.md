@@ -201,7 +201,7 @@ On Azure App Service, the temporary folder is local to the instance and is empti
 
 ## Images
 
-- Apply EXIF orientation, then drop metadata. This includes a request whose size and format the original already has: only an original without metadata, colour profile or second picture is passed on unchanged. From a JPEG these are removed without encoding it again, so it loses no quality, unless it has to be turned or its colours converted. In both cases the picture is not decoded, so damage in its data goes unnoticed. A request that sets a quality or a background always encodes.
+- Apply EXIF orientation, then drop metadata. This includes a request whose size and format the original already has: only an original without metadata, colour profile or second picture is passed on unchanged. From a JPEG these are removed without encoding it again, so it loses no quality, unless it has to be turned or its colours converted, as with CMYK. In both cases the picture is not decoded, so damage in its data goes unnoticed. A request that sets a quality or a background always encodes.
 - Convert to sRGB. A faulty profile is ignored, not an error.
 - The limit on source pixels applies to each frame. An animation that stays animated has a second limit for all frames together.
 - SVG counts as an unsupported file and is never processed. It can contain scripts, which is why serving it, always unchanged, is a choice of the host.

@@ -15,7 +15,8 @@ internal readonly record struct JpegFrame(int Width, int Height, (int H, int V)[
         long planes = 0, coefficients = 0;
         foreach (var (h, v) in Components)
         {
-            planes += ((JpegDecoder.Ceil(Width * h, scale * maxH) + 63L) & ~63L) * JpegDecoder.Ceil(Height * v, scale * maxV);
+            int stride = JpegDecoder.Ceil(JpegDecoder.Ceil(Width * h, scale * maxH), Plane.StrideAlignment) * Plane.StrideAlignment;
+            planes += ImageChunks.Capacity(JpegDecoder.Ceil(Height * v, scale * maxV), stride);
             if (IsProgressive)
             {
                 coefficients += ImageChunks.PaddedCapacity(JpegDecoder.Ceil(Width * h, 8 * maxH) * JpegDecoder.Ceil(Height * v, 8 * maxV),
@@ -330,7 +331,7 @@ internal static partial class JpegDecoder
                 long pixels = (long)h * stride;
                 int blocks = _progressive ? c.Columns * c.Rows : 0;
                 InvalidImageException.RequireMemory(pixels <= Array.MaxLength && (long)blocks * _layout.Frequencies.Length <= Array.MaxLength);
-                bytes += pixels + ImageChunks.PaddedCapacity(blocks, _layout.Bytes);
+                bytes += ImageChunks.Capacity(h, stride) + ImageChunks.PaddedCapacity(blocks, _layout.Bytes);
             }
 
             _remainingBytes = maximumBytes;

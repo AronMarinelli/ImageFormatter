@@ -62,6 +62,54 @@ public sealed class WorkingSetTests
         Assert.IsGreaterThan(60, read);
     }
 
+    // RFC 9649 §3.8: no transform, no colour cache, one group of codes, and five codes of one symbol, which take no bits in the picture.
+    private static byte[] OneColour(int width, int height, byte opacity)
+    {
+        UInt128 bits = (uint)(width - 1) | ((uint)(height - 1) << 14) | (1u << 28);
+        int at = 35;
+        foreach (byte symbol in new byte[] { 20, 10, 30, opacity, 0 })
+        {
+            bits |= (UInt128)(0b101u | ((uint)symbol << 3)) << at;
+            at += 11;
+        }
+        var data = new byte[16];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt128LittleEndian(data, bits);
+        return [.. "RIFF"u8, 26, 0, 0, 0, .. "WEBPVP8L"u8, 13, 0, 0, 0, 0x2F, .. data.AsSpan(0, 12), 0];
+    }
+
+    [TestMethod]
+    [DataRow((byte)0)]
+    [DataRow((byte)255)]
+    public void Tiny_file_of_a_large_picture_counts_as_large(byte opacity)
+    {
+        const int Side = 1000;
+        var file = OneColour(Side, Side, opacity);
+        using (var picture = WebPDecoder.Decode(file, new(long.MaxValue, long.MaxValue, 0)))
+        {
+            Assert.AreEqual((Side, Side), (picture.Width, picture.Height));
+            Assert.AreEqual(20, picture.ColorPlanes[1].Row(Side - 1)[Side - 1]);
+        }
+        var set = WorkingSet.Read(file, file.Length, default)!;
+        Assert.AreEqual((Side, Side), (set.Width, set.Height));
+        Assert.IsGreaterThan(4L * Side * Side, Estimate(set, 10, 10, FileFormat.WebP) - Estimate(WorkingSet.Drawing(1, 1), 10, 10, FileFormat.WebP));
+        Assert.IsNull(WorkingSet.Read(file.AsMemory(0, 24), file.Length, default));
+    }
+
+    [TestMethod]
+    public void Impossible_size_is_refused_at_the_start()
+    {
+        byte[] gif = [.. "GIF89a"u8, 255, 255, 255, 255, 0, 0, 0, 0x2C];
+        var error = Assert.ThrowsExactly<InvalidImageException>(() => WorkingSet.Read(gif, 1 << 21, default));
+        Assert.AreNotEqual(ImageProblem.Damage, error.Problem);
+    }
+
+    [TestMethod]
+    public void Rows_that_leave_a_part_of_each_buffer_unused_are_charged_for_it()
+    {
+        // Three rows of 18816 bytes take a buffer of 64512.
+        Assert.AreEqual((64_512_000, 0), new JpegFrame(18816, 3000, [(1, 1)], false).WorkingBytes(18816, 3000));
+    }
+
     [TestMethod]
     public void Rotation_is_known_where_the_file_tells_it()
     {

@@ -72,7 +72,7 @@ internal sealed class WorkingSet
                 using var gif = new GifDecoder(start, new(long.MaxValue, long.MaxValue, long.MaxValue, int.MaxValue));
                 return new(FileFormat.Gif, gif.Width, gif.Height, 3, true, length);
             }
-            catch (InvalidImageException) when (data.Length < length)
+            catch (InvalidImageException error) when (data.Length < length && error.Problem == ImageProblem.Damage)
             {
                 return null;
             }
@@ -105,15 +105,18 @@ internal sealed class WorkingSet
     {
         int width = 0, height = 0;
         bool alpha = false;
-        Orientation orientation = default;
-        for (long at = 12; at + 30 <= data.Length;)
+        for (long at = 12; at + 8 <= data.Length;)
         {
             var chunk = data[(int)at..];
             var body = chunk[8..];
+            // A picture of one colour can be shorter than the fields of another chunk.
+            if (body.Length < Fields(chunk))
+            {
+                break;
+            }
             if (chunk.StartsWith("VP8X"u8))
             {
                 alpha = (body[0] & 16) != 0;
-                orientation = data.Length == length ? Orientation.Read(WebPDecoder.ReadHeader(data).Exif) : default;
                 width = 1 + (ReadInt32LittleEndian(body[4..]) & 0xFFFFFF);
                 height = 1 + (ReadInt32LittleEndian(body[6..]) >>> 8);
             }
@@ -131,18 +134,24 @@ internal sealed class WorkingSet
             else if (chunk.StartsWith("VP8L"u8))
             {
                 uint bits = ReadUInt32LittleEndian(body[1..]);
-                return Picture(1 + (int)(bits & 16383), 1 + (int)((bits >> 14) & 16383), true);
+                return Picture(1 + (int)(bits & 16383), 1 + (int)((bits >> 14) & 16383), true, Turn(data, length));
             }
             else if (chunk.StartsWith("VP8 "u8))
             {
-                return Picture(ReadUInt16LittleEndian(body[6..]) & 16383, ReadUInt16LittleEndian(body[8..]) & 16383, false);
+                return Picture(ReadUInt16LittleEndian(body[6..]) & 16383, ReadUInt16LittleEndian(body[8..]) & 16383, false, Turn(data, length));
             }
             long size = ReadUInt32LittleEndian(chunk[4..]);
             at += 8 + size + (size & 1);
         }
         return data.Length < length ? null : throw new InvalidImageException("Missing WebP picture.");
 
-        WorkingSet Picture(int w, int h, bool lossless)
+        static int Fields(ReadOnlySpan<byte> chunk) => chunk.StartsWith("VP8X"u8) || chunk.StartsWith("VP8 "u8) ? 10 :
+            chunk.StartsWith("ANMF"u8) ? 16 : chunk.StartsWith("VP8L"u8) ? 5 : 0;
+
+        static Orientation Turn(ReadOnlySpan<byte> data, long length) =>
+            data.Length == length ? Orientation.Read(WebPDecoder.ReadHeader(data).Exif) : default;
+
+        WorkingSet Picture(int w, int h, bool lossless, Orientation orientation)
         {
             if (w == 0 || h == 0)
             {

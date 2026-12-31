@@ -71,7 +71,7 @@ Put `UseImageFormatter` before `UseStaticFiles`. Otherwise a folder that both se
 - Names are not case-sensitive, and the hyphen is optional.
 - Unknown parameters are ignored. An invalid value gives a 400.
 - An address without parameters returns the original file, unchanged and with its metadata. `AllowOriginals` can refuse it.
-- An original that already has the requested size and format is not encoded again if the request sets no quality or background. A JPEG only loses its metadata, unless it has to be turned or has a colour profile other than sRGB. Other formats are passed on if they hold no metadata or colour profile, and encoded otherwise.
+- An original that already has the requested size and format is not encoded again if the request sets no quality or background. A JPEG only loses its metadata, unless it has to be turned, is CMYK or has a colour profile other than sRGB. Other formats are passed on if they hold no metadata or colour profile, and encoded otherwise.
 - An animated GIF stays animated when the result is a GIF. For other results, and for an animated WebP, the first frame is used.
 - The orientation from EXIF is applied, colours are converted to sRGB, and metadata is removed.
 

@@ -225,7 +225,8 @@ the header leaves a choice it takes the most expensive one. In about 200 trials 
 all formats the real use stayed below the estimate. For a photograph from a
 camera the estimate is about a fifth higher, for lossless WebP up to four times,
 because its use depends on the content. A crafted file can use more than its
-estimate, up to MaxWorkingBytes for each stage.
+estimate: up to MaxWorkingBytes for each stage, and the encoded result on top
+of that. A crafted animation took 11% more.
 
 The header is in the file, so a job has to open its original before it knows its
 amount. It reads the first 64 KiB, and up to 1 MiB when the header is not
