@@ -55,11 +55,21 @@ Pass on an original in the right size and format only when it holds nothing
 but the picture: no metadata, colour profile, second picture, thumbnail or
 trailing data. Compare the length of each record with its fields, because text
 can hide in a longer one. Text inside the compressed picture itself stays
-unnoticed: no program puts it there, and only decoding would tell. Everything
-else is encoded, so a preset that limits the size
-cannot reveal a location that it removes from larger pictures. Store both.
-Such an original is not decoded: a damaged one is passed on as it is, like a
-bare request. Decoding it only to look for damage would cost far more than sending it.
+unnoticed: no program puts it there, and only decoding would tell. A preset
+that limits the size then cannot reveal a location that it removes from larger
+pictures. Store all of these.
+
+From a JPEG in the right size and format, remove everything else and keep the
+compressed picture. Encoding it again would cost quality and time for nothing.
+Keep the segments that decoding needs, including that of Adobe, which tells how
+the colours are stored. The result must pass the same check as an original that
+is passed on, so a segment that was overlooked leads to encoding and never to a
+leak. A picture that has to be turned or that has a profile other than sRGB
+needs what would be removed, so encode it. The other formats are encoded as well:
+photographs with a location are nearly always JPEG.
+
+Neither kind is decoded: a damaged one is passed on like a bare request.
+Decoding it only to look for damage would cost far more than sending it.
 
 Let cancellation leave the middleware. The timeout middleware of the host
 cancels the same token as a departing visitor and turns the exception into its

@@ -512,6 +512,10 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             {
                 return new(Format: info.Format, Bytes: owned ?? data.ToArray(), Generated: true);
             }
+            if (layout.IsOriginal && conversion.RemoveMetadata(data, token) is { } picture)
+            {
+                return new(Format: info.Format, Bytes: picture, Generated: true);
+            }
             if (layout.Format == ImageFileFormat.Gif && info.Frames > 1 && (info.Frames > options.MaxAnimationFrames ||
                 Math.Max(pixels, (long)layout.Width * layout.Height) > options.MaxAnimationPixels / info.Frames))
             {

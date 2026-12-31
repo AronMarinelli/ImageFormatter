@@ -16,6 +16,8 @@ internal interface IConversion
 {
     public SourceInfo? Read(ReadOnlyMemory<byte> data, CancellationToken token);
     public byte[]? Encode(ReadOnlyMemory<byte> data, ImageRequest request, OutputLayout layout, CancellationToken token);
+    /// <summary>The same picture without encoding it again, or null when that is not possible.</summary>
+    public byte[]? RemoveMetadata(ReadOnlyMemory<byte> data, CancellationToken token);
 }
 
 internal sealed class Conversion(ImageFormatterOptions options) : IConversion
@@ -61,6 +63,9 @@ internal sealed class Conversion(ImageFormatterOptions options) : IConversion
             new(r, g, b, a), Output(layout.Format, quality, request.Lossless, options.GifDithering), Limits(data.Length), writer, token)
             ? writer.WrittenSpan.ToArray() : null;
     }
+
+    public byte[]? RemoveMetadata(ReadOnlyMemory<byte> data, CancellationToken token) =>
+        Composition.RemoveMetadata(data, Limits(data.Length), token);
 
     internal static void ValidateText(string text) => Placeholder.ValidateText(text);
 

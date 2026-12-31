@@ -57,6 +57,8 @@ internal readonly record struct Orientation
         return new(value);
     }
 
+    public bool IsUpright => _value <= 1;
+
     public (int Width, int Height) Size(int width, int height) =>
         _value >= 5 ? (height, width) : (width, height);
 

@@ -105,6 +105,19 @@ internal static partial class Composition
         return info with { Width = w, Height = height };
     }
 
+    /// <summary>A JPEG in the same quality, without anything but the picture. Null when that would show another picture than
+    /// Encode does, because it has to be turned or its colours converted, and for other formats.</summary>
+    internal static byte[]? RemoveMetadata(ReadOnlyMemory<byte> source, Limits limits, CancellationToken token)
+    {
+        if (source.Span is not [255, 216, ..])
+        {
+            return null;
+        }
+        var header = JpegDecoder.ReadHeader(source.Span, token);
+        var metadata = ImageMetadata.Jpeg(source.Span, header.ComponentCount, limits.Profile);
+        return metadata.Orientation.IsUpright && metadata.Transform is null or { IsSrgb: true } ? PlainImage.WithoutMetadata(source.Span) : null;
+    }
+
     private static void CheckSource(int width, int height, Limits limits) =>
         InvalidImageException.RequireLimit((long)width * height <= limits.Decode.MaximumPixels);
 

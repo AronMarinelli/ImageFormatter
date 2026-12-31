@@ -19,6 +19,7 @@ public sealed class ServiceTests
             DuringEncode?.Invoke(token);
             return Result;
         }
+        public byte[]? RemoveMetadata(ReadOnlyMemory<byte> data, CancellationToken token) => null;
     }
 
     private sealed class Origin : IImageSource

@@ -188,6 +188,27 @@ public sealed partial class ServerTests
         Assert.HasCount(1, site.Stored);
     }
 
+    [TestMethod]
+    [DataRow(1, "", true)]
+    [DataRow(1, "&quality=75", false)]
+    [DataRow(1, "&background=fff", false)]
+    [DataRow(3, "", false)]
+    public async Task JpegInTheRightSizeLosesItsMetadataWithoutBeingEncodedAgain(int orientation, string query, bool same)
+    {
+        using var site = new Site();
+        byte[] exif = [255, 225, 0, 34, .. "Exif\0\0II*\0"u8, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, (byte)orientation, 0, 0, 0, 0, 0, 0, 0];
+        site.Put("a.jpg", [255, 216, .. exif, .. Photo.AsSpan(2), 1, 2, 3]);
+        using var host = site.Start();
+        using var client = host.GetTestClient();
+        for (int i = 0; i < 2; i++)
+        {
+            var result = await client.GetByteArrayAsync("/disk/a.jpg?max-width=4000" + query);
+            Assert.AreEqual(same, Photo.SequenceEqual(result));
+            Assert.IsLessThan(0, result.AsSpan().IndexOf("Exif"u8));
+            site.AwaitStored(1);
+        }
+    }
+
     private sealed class LargestWrite : MemoryStream
     {
         internal int Size;

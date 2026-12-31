@@ -14,6 +14,83 @@ internal static class PlainImage
         _ => file.StartsWith(Png.PngChunk.Signature) && PngChunks(file[8..])
     };
 
+    /// <summary>The same compressed JPEG without metadata, colour profile, thumbnails and anything after the end. Null for a file in doubt.</summary>
+    internal static byte[]? WithoutMetadata(ReadOnlySpan<byte> file)
+    {
+        if (file is not [255, 216, ..])
+        {
+            return null;
+        }
+        byte[] output = new byte[file.Length];
+        int written = 0;
+        void Keep(ReadOnlySpan<byte> bytes)
+        {
+            bytes.CopyTo(output.AsSpan(written));
+            written += bytes.Length;
+        }
+
+        Keep(file[..2]);
+        var rest = file[2..];
+        while (rest.Length >= 4 && rest[0] == 0xFF)
+        {
+            // T.81 B.1.1.2 permits fill bytes before a marker.
+            rest = rest[(rest[1..].IndexOfAnyExcept((byte)0xFF) is > 0 and int fill ? fill : 0)..];
+            if (rest.Length < 4)
+            {
+                break;
+            }
+            byte marker = rest[1];
+            int end = 2 + ReadUInt16BigEndian(rest[2..]);
+            if (marker is 0xD9 or 0xFF || end < 4 || end > rest.Length)
+            {
+                break;
+            }
+            var content = rest[4..end];
+            if (marker == 0xDA)
+            {
+                end += PictureData(rest[end..]);
+                Keep(rest[..end]);
+            }
+            else if (marker == 0xE0 && content.Length > 14 && content.StartsWith("JFIF\0"u8))
+            {
+                // Without the thumbnail that follows its two sides.
+                Keep([0xFF, 0xE0, 0, 16, .. content[..12], 0, 0]);
+            }
+            else if (marker is not ((>= 0xE1 and <= 0xED) or 0xEF or 0xFE) && !(marker == 0xE0 && !content.StartsWith("JFIF\0"u8)))
+            {
+                Keep(rest[..end]);
+            }
+            rest = rest[end..];
+        }
+        if (rest is not [0xFF, ..] || rest.TrimStart((byte)0xFF) is not [0xD9, ..])
+        {
+            return null;
+        }
+        Keep([0xFF, 0xD9]);
+        var result = output.AsSpan(0, written);
+        return Matches(result) ? result.ToArray() : null;
+    }
+
+    /// <summary>The length up to the next marker that is not part of the data, or of everything without one.</summary>
+    private static int PictureData(ReadOnlySpan<byte> data)
+    {
+        int length = 0;
+        while (true)
+        {
+            int next = data[length..].IndexOf((byte)0xFF);
+            if (next < 0 || length + next + 1 >= data.Length)
+            {
+                return data.Length;
+            }
+            length += next;
+            if (data[length + 1] is not (0 or (>= 0xD0 and <= 0xD7)))
+            {
+                return length;
+            }
+            length += 2;
+        }
+    }
+
     private static bool Jpeg(ReadOnlySpan<byte> rest)
     {
         while (rest.Length >= 4 && rest[0] == 0xFF)
@@ -48,21 +125,8 @@ internal static class PlainImage
                 continue;
             }
 
-            while (true)
-            {
-                int next = rest.IndexOf((byte)0xFF);
-                if (next < 0 || next + 1 >= rest.Length)
-                {
-                    return false;
-                }
-                if (rest[next + 1] is not (0 or (>= 0xD0 and <= 0xD7)))
-                {
-                    rest = rest[next..];
-                    break;
-                }
-                rest = rest[(next + 2)..];
-            }
-            if (rest[1] == 0xD9)
+            rest = rest[PictureData(rest)..];
+            if (rest is [0xFF, 0xD9, ..])
             {
                 return rest.Length == 2;
             }

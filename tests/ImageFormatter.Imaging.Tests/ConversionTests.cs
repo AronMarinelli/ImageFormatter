@@ -344,6 +344,116 @@ public sealed class ConversionTests
         Assert.AreEqual(plain, PlainImage.Matches([255, 216, 255, (byte)marker, 0, (byte)(length + 2), .. content, .. bytes.AsSpan(2)]));
     }
 
+    private static byte[] Segment(byte marker, params ReadOnlySpan<byte> content) =>
+        [255, marker, (byte)((content.Length + 2) >> 8), (byte)(content.Length + 2), .. content];
+
+    private static byte[] Exif(byte orientation) =>
+        Segment(0xE1, [.. "Exif\0\0II*\0"u8, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0]);
+
+    private static byte[] Profile(string name)
+    {
+        return Segment(0xE2, [.. "ICC_PROFILE\0"u8, 1, 1, .. Fixtures.ReadAllBytes("color/" + name)]);
+    }
+
+    [TestMethod]
+    [DataRow("jpeg/420.jpg")]
+    [DataRow("jpeg/progressive.jpg")]
+    [DataRow("jpeg/rgb.jpg")]
+    [DataRow("jpeg/gray7.jpg")]
+    [DataRow("jpeg/separate.jpg")]
+    public void Metadata_is_removed_without_a_change_to_the_picture(string name)
+    {
+        var plain = Fixtures.ReadAllBytes(name);
+        Assert.IsTrue(PlainImage.Matches(plain));
+        CollectionAssert.AreEqual(plain, RemoveMetadata(plain, Budget, default));
+        byte[] extras =
+        [
+            .. Exif(1), .. Segment(0xE1, "http://ns.adobe.com/xap/1.0/\0<x/>"u8), .. Segment(0xE0, "JFXX\0secret"u8), .. Segment(0xED, "Photoshop 3.0\0"u8),
+            .. Segment(0xE2, "MPF\0secret"u8), .. Segment(0xEF), .. Segment(0xFE, "secret"u8), 255, 255
+        ];
+        // The first segment ends here, so the extras also stand between those of the picture.
+        int second = 4 + plain[5];
+        foreach (byte[] changed in (byte[][])
+        [
+            [255, 216, .. extras, .. plain.AsSpan(2)],
+            [.. plain.AsSpan(0, second), .. extras, .. plain.AsSpan(second)],
+            [.. plain.AsSpan(0, plain.Length - 2), .. extras, 255, 217],
+            [.. plain, .. plain],
+            [.. plain, 1, 2, 3],
+            [.. plain.AsSpan(0, plain.Length - 2), 255, 255, 255, 217]
+        ])
+        {
+            Assert.IsFalse(PlainImage.Matches(changed));
+            CollectionAssert.AreEqual(plain, RemoveMetadata(changed, Budget, default));
+        }
+    }
+
+    [TestMethod]
+    public void Thumbnail_is_removed_from_its_segment()
+    {
+        var plain = Fixtures.ReadAllBytes("jpeg/420.jpg");
+        Assert.AreEqual(0xE0, plain[3]);
+        byte[] changed = [255, 216, .. Segment(0xE0, [.. plain.AsSpan(6, 12), 1, 1, 9, 9, 9]), .. plain.AsSpan(20)];
+        CollectionAssert.AreEqual(plain, RemoveMetadata(changed, Budget, default));
+    }
+
+    [TestMethod]
+    public void Pictures_that_need_a_change_are_not_only_stripped()
+    {
+        var plain = Fixtures.ReadAllBytes("jpeg/420.jpg");
+        byte[] With(byte[] segment) => [255, 216, .. segment, .. plain.AsSpan(2)];
+        for (byte i = 0; i <= 9; i++)
+        {
+            Assert.AreEqual(i is >= 2 and <= 8, RemoveMetadata(With(Exif(i)), Budget, default) == null);
+        }
+        CollectionAssert.AreEqual(plain, RemoveMetadata(With(Profile("srgb.icc")), Budget, default));
+        Assert.IsNull(RemoveMetadata(With(Profile("rgb.icc")), Budget, default));
+        // A profile that is too large is ignored, as when the picture is encoded.
+        CollectionAssert.AreEqual(plain, RemoveMetadata(With(Profile("rgb.icc")), Budget with { Profile = new(1, 128) }, default));
+        foreach (string name in new[] { "color/ink.jpg", "color/ycck.jpg", "color/profile.jpg", "png/index.png", "color/6.webp" })
+        {
+            Assert.IsNull(RemoveMetadata(Fixtures.ReadAllBytes(name), Budget, default));
+        }
+        for (int length = 0; length < plain.Length; length++)
+        {
+            Assert.IsNull(PlainImage.WithoutMetadata(plain.AsSpan(0, length)));
+        }
+        Assert.IsNull(PlainImage.WithoutMetadata(With(Segment(0xDC, 0, 9))));
+        Assert.IsNull(PlainImage.WithoutMetadata(With([1, 2])));
+    }
+
+    [TestMethod]
+    public void Random_damage_gives_a_plain_file_or_nothing()
+    {
+        var random = new Random(7);
+        foreach (string name in new[] { "jpeg/progressive.jpg", "jpeg/420.jpg", "color/1.jpg" })
+        {
+            var bytes = Fixtures.ReadAllBytes(name);
+            for (int i = 0; i < 5000; i++)
+            {
+                byte[] changed = [.. bytes.AsSpan(0, 2), .. Exif(1), .. bytes.AsSpan(2)];
+                for (int j = random.Next(1, 4); j > 0; j--)
+                {
+                    changed[random.Next(changed.Length)] = random.Next(3) == 0 ? (byte)255 : (byte)random.Next(256);
+                }
+                var result = PlainImage.WithoutMetadata(changed.AsSpan(0, random.Next(4) == 0 ? random.Next(changed.Length) : changed.Length));
+                Assert.IsTrue(result == null || (PlainImage.Matches(result) && result.AsSpan().IndexOf("Exif"u8) < 0));
+            }
+        }
+    }
+
+    [TestMethod]
+    [Timeout(10_000)]
+    public void Long_fill_is_read_once()
+    {
+        byte[] fill = new byte[48 << 20];
+        Array.Fill(fill, (byte)255);
+        fill[1] = 216;
+        Assert.IsNull(PlainImage.WithoutMetadata(fill));
+        fill[^1] = 217;
+        Assert.IsNull(PlainImage.WithoutMetadata(fill));
+    }
+
     [TestMethod]
     public void Orientation_is_applied_once()
     {
