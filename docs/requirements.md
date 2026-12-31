@@ -25,7 +25,7 @@ An animated GIF stays animated when the output is GIF. For any other output, and
 | Parameter the host has switched off | 403 |
 | Signature that is missing or wrong where one is required | 403 |
 | Missing image | A redirect to the configured image, or else the next middleware, which ends in a 404 if the host does nothing |
-| Damaged image, or one that exceeds a limit or the working memory | 422 with a short message that says which of these it is, never a 500 |
+| Damaged image, or one that exceeds a limit or the working memory | 422 with a short message that says which of these it is, never a 500. The host can choose to send the original unchanged instead |
 | Unsupported file | 404 by default; the host can choose the next middleware, or list extensions that are served unchanged; see below |
 
 Parameter names and path prefixes are not case-sensitive. Unknown parameters are ignored.
@@ -72,6 +72,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 | Disk cache: on or off, folder, maximum size, free space to leave, minimum age before deletion and maximum age; see below | on, in the temporary folder of the system, 1 GB, 512 MB, 1 minute, none |
 | `Cache-Control` | none |
 | Unsupported files: 404 or pass through | 404 |
+| Images that cannot be processed because of damage, a limit or working memory: 422, or the original unchanged | 422 |
 | Extensions of unsupported files to serve unchanged, each with its content type, and the `Content-Security-Policy` for them; see below | none, a policy that blocks scripts |
 | Image for a missing file: none, the built-in placeholder, or an address of the host | none |
 | Placeholder: text, text colour and background colour | "Image Not Found", in neutral greys |

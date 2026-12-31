@@ -20,6 +20,8 @@ internal sealed record Picture(Failure Failure = Failure.None, ImageFileFormat? 
     /// <summary>The cache probably has this picture as a file. Bytes is then null or a substitute for it.</summary>
     internal bool OnDisk { get; init; }
     internal string? Hash { get; init; }
+    /// <summary>Why this is the original and not the result that was asked for.</summary>
+    internal Failure Fallback { get; init; }
     /// <summary>The content type of a file that is passed on as it is. Format is then null.</summary>
     internal string? Type { get; init; }
 
@@ -114,7 +116,13 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
                 return original;
             }
         }
-        return await ShareAsync(key, ct => ResizeAsync(source, path, request, ct), token).ConfigureAwait(false);
+        var result = await ShareAsync(key, ct => ResizeAsync(source, path, request, ct), token).ConfigureAwait(false);
+        if (options.FailedImages != FailedImagePolicy.Original || result.Failure is not (Failure.Damaged or Failure.Limit or Failure.Memory))
+        {
+            return result;
+        }
+        var substitute = await FromSourceAsync(() => StreamAsync(source, path, key, false, type, token), token).ConfigureAwait(false);
+        return substitute with { Fallback = result.Failure };
     }
 
     private static Picture FromCache(CacheEntry entry) =>

@@ -155,7 +155,7 @@ public sealed partial class ServerTests
               "MaxJpegScans":42,"MaxAnimationFrames":70,"MaxAnimationPixels":7654321,"MaxProfileBytes":54321,
               "Effort":"Thorough","GifDithering":false,"GifAlphaThreshold":77,"AllowTruncatedJpeg":true,"MaxPendingCacheWrites":3,"MaxParallelReads":5,"MaxParallelResizes":7,
               "MaxOutputWidth":801,"MaxOutputHeight":601,"CacheControl":"private",
-              "UnsupportedFiles":"PassThrough","MissingImagePath":"/img/fallback",
+              "UnsupportedFiles":"PassThrough","FailedImages":"Original","MissingImagePath":"/img/fallback",
               "Placeholder":{"Enabled":true,"Text":"Missing","Background":"transparent","TextColor":"red","Width":321,"Height":234},
               "Signatures":"Always","SigningKeys":["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],
               "PassThroughTypes":{".svg":"image/svg+xml"},"PassThroughContentSecurityPolicy":"sandbox",
@@ -188,6 +188,7 @@ public sealed partial class ServerTests
             o.MaxOutputHeight = 601;
             o.CacheControl = "private";
             o.UnsupportedFiles = UnsupportedFilePolicy.PassThrough;
+            o.FailedImages = FailedImagePolicy.Original;
             o.PassThroughTypes[".svg"] = "image/svg+xml";
             o.PassThroughContentSecurityPolicy = "sandbox";
             o.MissingImagePath = "/img/fallback";

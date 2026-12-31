@@ -41,6 +41,9 @@ public sealed class ImageFormatterOptions
     /// <summary>Files that are not JPEG, PNG, GIF or WebP give 404 by default, also without parameters.
     /// PassThrough delegates to the next middleware.</summary>
     public UnsupportedFilePolicy UnsupportedFiles { get; set; }
+    /// <summary>Images that are damaged, exceed a limit or need more than MaxWorkingBytes give 422 by default. Original sends the
+    /// original unchanged instead, whatever its size, with its metadata and with no-cache.</summary>
+    public FailedImagePolicy FailedImages { get; set; }
     /// <summary>Extensions such as .svg or svg, mapped to the content type of files that are not JPEG, PNG, GIF or WebP. Such a file is
     /// streamed unchanged from its source, also when the address has parameters. Takes precedence over UnsupportedFiles. Initially empty.</summary>
     public IDictionary<string, string> PassThroughTypes { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

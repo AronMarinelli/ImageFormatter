@@ -91,6 +91,14 @@ Names of presets and aliases may consist of digits. Configuration providers
 store an array as an object with the names 0, 1, 2 and so on, so exactly that
 sequence is refused where named entries belong.
 
+FailedImages can replace such a 422 by the original. It is off by default,
+because an original can be far larger than the result, holds its metadata, and
+can be refused by the browser as well. Send no-cache with it, so that a repaired
+file or a higher limit takes effect at once, and the ETag of the original, so
+that a browser does not fetch it again meanwhile. Log it, also for a limit,
+because the page itself no longer shows that something is wrong. Values that are
+invalid or too large in the address stay a 400, and a failing source a 500.
+
 ## Files that are passed on
 
 PassThroughTypes maps an extension to a content type. UnsupportedFiles with

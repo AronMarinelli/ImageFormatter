@@ -466,6 +466,46 @@ public sealed partial class ServerTests
         }, logged);
     }
 
+    [TestMethod]
+    [DataRow("/img/bad", "/img/bad is damaged")]
+    [DataRow("/img/x", "/img/x needs more than MaxWorkingBytes")]
+    [DataRow("/img/x", "/img/x exceeds a limit, so the original is sent")]
+    public async Task OriginalReplacesAFailedImageWhenAllowed(string path, string expected)
+    {
+        using var capture = new Messages();
+        using var server = Server(o =>
+        {
+            o.FailedImages = FailedImagePolicy.Original;
+            o.CacheControl = "public, max-age=60";
+            o.MaxWorkingBytes = 1 << 20;
+            o.MaxSourcePixels = expected.Contains("limit", StringComparison.Ordinal) ? 1000 : null;
+        }, register: b => b.Services.AddLogging(logging => logging.AddProvider(capture)));
+        using var client = server.GetTestClient();
+        using var original = await client.GetAsync(path);
+        byte[] content = await original.Content.ReadAsByteArrayAsync();
+        string query = path + "?width=1000&enlarge=true&format=webp";
+        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+        {
+            using var request = new HttpRequestMessage(method, query);
+            using var response = await client.SendAsync(request);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            Assert.AreEqual(original.Content.Headers.ContentType, response.Content.Headers.ContentType);
+            Assert.AreEqual(content.Length, response.Content.Headers.ContentLength);
+            Assert.AreEqual(original.Headers.ETag, response.Headers.ETag);
+            Assert.AreEqual("no-cache", response.Headers.CacheControl!.ToString());
+            CollectionAssert.AreEqual(method == HttpMethod.Get ? content : [], await response.Content.ReadAsByteArrayAsync());
+        }
+        Assert.AreEqual("public, max-age=60", original.Headers.CacheControl!.ToString());
+        CollectionAssert.AreEqual(new[] { expected }, capture.All.Where(m => m.StartsWith("/img/", StringComparison.Ordinal)).ToArray());
+
+        using var invalid = await client.GetAsync(path + "?width=bad");
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var missing = await client.GetAsync("/img/missing?width=10");
+        Assert.AreEqual(HttpStatusCode.Gone, missing.StatusCode);
+        using var failed = await client.GetAsync("/img/throws?width=10");
+        Assert.AreEqual(HttpStatusCode.InternalServerError, failed.StatusCode);
+    }
+
     private sealed class Messages : ILogger, ILoggerProvider
     {
         internal readonly System.Collections.Concurrent.ConcurrentQueue<string> All = new();

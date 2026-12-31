@@ -143,6 +143,7 @@ Every option can also be set in the section `ImageFormatter`. If both set the sa
 | `Folders` | Prefixes and local folders | none |
 | `CacheControl` | The header `Cache-Control` for images | none |
 | `UnsupportedFiles` | `NotFound`, or `PassThrough` to the next middleware such as `UseStaticFiles`. For files that are not JPEG, PNG, GIF or WebP, with and without parameters | `NotFound` |
+| `FailedImages` | For an image that is damaged, exceeds a limit or needs too much memory: `Error` gives a 422, `Original` sends the original unchanged. That can be a large file, holds its metadata, and with `ExceptBarePreset` needs no signature if the address has only a preset | `Error` |
 | `PassThroughTypes`, `PassThroughContentSecurityPolicy` | See [other files](#other-files) | none, a policy that blocks scripts |
 | `MissingImagePath` | Path of the image to show for a missing one, such as `/images/none.png` | none |
 | `Placeholder` | Draw an image for a missing one: `Enabled`, `Text`, `TextColor`, `Background`, `Width`, `Height` | off, "Image Not Found" |
@@ -227,7 +228,7 @@ string url = signer.Sign("/images/photo.jpg?width=400&format=webp");
 | Parameter not allowed, signature missing or wrong | 403 |
 | Image does not exist | `MissingImagePath`, else the placeholder with status 404, else the next middleware |
 | File is not a supported image | The file itself if `PassThroughTypes` has its extension, else 404 or the next middleware |
-| Image is damaged, exceeds a limit or needs more memory than `MaxWorkingBytes`. The text says which | 422 |
+| Image is damaged, exceeds a limit or needs more memory than `MaxWorkingBytes` | 422 with a text that says which, or the original if `FailedImages` is `Original` |
 | The source fails, for example because storage cannot be reached | 500 |
 
 Images have an `ETag` that follows their content, and `If-None-Match` gives a 304.

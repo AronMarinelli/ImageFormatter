@@ -115,13 +115,17 @@ internal sealed partial class Settings : IDisposable
             {
                 return;
             }
-            if (failure == Failure.Memory)
+            switch (failure)
             {
-                TooLarge(_log, path);
-            }
-            else
-            {
-                Damaged(_log, path);
+                case Failure.Memory:
+                    TooLarge(_log, path);
+                    break;
+                case Failure.Limit:
+                    OverLimit(_log, path);
+                    break;
+                default:
+                    Damaged(_log, path);
+                    break;
             }
         }
     }
@@ -145,6 +149,9 @@ internal sealed partial class Settings : IDisposable
 
     [LoggerMessage(6, LogLevel.Warning, "{Path} needs more than MaxWorkingBytes")]
     private static partial void TooLarge(ILogger logger, string? path);
+
+    [LoggerMessage(7, LogLevel.Warning, "{Path} exceeds a limit, so the original is sent")]
+    private static partial void OverLimit(ILogger logger, string? path);
 
     internal static string Folder(IServiceProvider provider, string folder)
     {
@@ -201,6 +208,7 @@ internal sealed partial class Settings : IDisposable
         Require(o.GifAlphaThreshold > 0, nameof(o.GifAlphaThreshold), "use a value from 1 to 255");
         Require(o.MaxPendingCacheWrites > 0, nameof(o.MaxPendingCacheWrites), "use a positive count");
         Require(Enum.IsDefined(o.UnsupportedFiles), nameof(o.UnsupportedFiles), "use NotFound or PassThrough");
+        Require(Enum.IsDefined(o.FailedImages), nameof(o.FailedImages), "use Error or Original");
         foreach (var (name, type) in o.PassThroughTypes)
         {
             string extension = name.StartsWith('.') ? name : "." + name;

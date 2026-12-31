@@ -82,6 +82,10 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
         switch (result.Failure)
         {
             case Failure.None:
+                if (result.Fallback != Failure.None)
+                {
+                    settings.Warn(key, request.Path, result.Fallback);
+                }
                 break;
             case Failure.Missing:
                 if (options.MissingImagePath is { } url && !string.Equals(request.Path.Value, url, StringComparison.Ordinal))
@@ -171,7 +175,8 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
         var headers = response.Headers;
         var stream = result.Stream;
         headers.XContentTypeOptions = "nosniff";
-        headers.CacheControl = response.StatusCode == 404 ? "no-store" : settings.Options.CacheControl;
+        headers.CacheControl = response.StatusCode == 404 ? "no-store"
+            : result.Fallback != Failure.None ? "no-cache" : settings.Options.CacheControl;
         if (result.Type != null && settings.Options.PassThroughContentSecurityPolicy is { } policy)
         {
             headers.ContentSecurityPolicy = policy;
