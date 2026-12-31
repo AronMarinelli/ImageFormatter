@@ -11,7 +11,7 @@ internal sealed class MemoryBudget(long total, TimeProvider? clock = null)
     private long _used;
 
     /// <summary>How long smaller jobs may go ahead of the first in the queue, from the moment that one does.</summary>
-    internal TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(1);
 
     internal long Used
     {

@@ -94,7 +94,11 @@ public sealed class MemoryTests
         };
         options.Cache.Enabled = false;
         var cache = new DiskCache(options.Cache, "memory", TimeProvider.System, _ => Assert.Fail());
-        return new(options, new(options), new ResultStorage(cache), pictures, (_, _, _) => { }, () => Assert.Fail());
+        // The time limit has tests of its own with another clock. Here a slow machine would let it end halfway.
+        return new(options, new(options), new ResultStorage(cache), pictures, (_, _, _) => { }, () => Assert.Fail())
+        {
+            MemoryPatience = TimeSpan.FromHours(1)
+        };
     }
 
     private static Task<Picture> Run(ImageService service, Pictures pictures, int size, CancellationToken token = default)

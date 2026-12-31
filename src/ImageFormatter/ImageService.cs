@@ -69,6 +69,11 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     /// <summary>Time to store a large result before it is served from memory after all.</summary>
     internal TimeSpan StoreLimit { get; init; } = TimeSpan.FromSeconds(1);
 
+    internal TimeSpan MemoryPatience
+    {
+        init => _memory?.Patience = value;
+    }
+
     internal long ReservedMemory => _memory?.Used ?? 0;
 
     private sealed class Job(int version) : IDisposable
