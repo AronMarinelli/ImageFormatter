@@ -17,4 +17,6 @@ All but the extensions are the core and have no package dependencies. An extensi
 
 `ImageFormatter.Signing` is also built for .NET Standard 2.0, so that older applications, including those on .NET Framework, can create links. The other packages need .NET 10: the codecs depend on its vector instructions and the server on ASP.NET Core.
 
+An extension uses only the public API of the core, and its package accepts every later version of the core, which stays compatible within a major version. It can therefore be released by itself: a new or corrected extension needs no new release of the core, and the other way round. See [decision 0021](0021-version-numbers.md).
+
 The build enforces the split: a package in the core is an error, and so is a package with a known vulnerability anywhere.
