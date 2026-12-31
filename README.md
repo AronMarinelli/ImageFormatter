@@ -236,6 +236,7 @@ Images have an `ETag` that follows their content, and `If-None-Match` gives a 30
 ## Running in production
 
 - Set `CacheControl`, and put a content delivery network in front if you can.
+- Let that network keep a separate copy for each query string. Otherwise the first size that someone requests is shown for every size. On Azure Front Door, switch on caching for the route and choose *Use Query String*. After replacing an image under the same address, purge it there too.
 - Restrict what visitors can request, with `AllowedParameters` or with signatures.
 - Memory use grows with `MaxParallelResizes`. Lower it on a small server. A WebP of 3200 by 2400 pixels takes about 80 MB while it is made, and about 110 MB with transparency.
 - With a filled cache, two cores serve thousands of images per second. With an empty one, they make about 50 thumbnails per second from photographs of 1600 by 1200, and visitors wait for them. If many visitors can arrive right after a start, request the images of your busiest pages once beforehand, or let a content delivery network keep them.
