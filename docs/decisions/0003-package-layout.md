@@ -9,7 +9,7 @@ Status: accepted.
 | `ImageFormatter` | Parameters, presets, pipeline, limits, file system source, local disk source, disk cache, source interface |
 | `ImageFormatter.AspNetCore` | Middleware, options, response headers |
 | `ImageFormatter.AzureBlob` | Blob Storage source (extension) |
-| `ImageFormatter.S3` | S3 source (extension), after the first release |
+| `ImageFormatter.S3` | S3 source (extension), planned |
 
 All but the extensions are the core and have no package dependencies. An extension exists to isolate a dependency: whoever does not use Azure does not get the Azure packages. The disk cache and the local disk source need nothing beyond the base library, so they are part of the core.
 

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Description>Azure Blob Storage image source for ImageFormatter.</Description>
     <AllowPackageDependencies>true</AllowPackageDependencies>
-    <CoreVersion>10.0.0-preview.3</CoreVersion>
+    <CoreVersion>10.0.0</CoreVersion>
   </PropertyGroup>
 
   <ItemGroup>

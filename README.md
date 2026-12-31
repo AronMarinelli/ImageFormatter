@@ -9,14 +9,12 @@ Resize and convert images on request in ASP.NET Core. JPEG, PNG, GIF and WebP ar
 /images/photo.jpg?preset=small
 ```
 
-> **Status: preview.** The public API can still change before version 10.0.0. See the [roadmap](https://github.com/AronMarinelli/ImageFormatter/blob/main/docs/roadmap.md).
-
 ## Quick start
 
-Requires .NET 10.
+Requires .NET 10. The major version of the packages follows that of .NET.
 
 ```
-dotnet add package ImageFormatter.AspNetCore --prerelease
+dotnet add package ImageFormatter.AspNetCore
 ```
 
 ```csharp
@@ -94,7 +92,7 @@ Each prefix has its own source. The rest of the address is the path within that 
 
 `AddAzureBlobContainer` is in `ImageFormatter.AzureBlob`. It accepts a connection string, an address with a SAS, an address with a `TokenCredential` such as a managed identity, or a `BlobContainerClient` of your own. It retries twice, briefly. Supply your own client for other settings.
 
-For anything else, implement `IImageSource`. Its method returns a stream, or null when the image does not exist. Give the time of the last change with the stream if you know it, because an original gets its `ETag` from that, and an image that cannot be processed is then not tried again until it changes. All visitors share the results, so a source must not look at who asks: give each group of visitors its own prefix. `Identity` can name the place that the images come from, so that results stay usable when the application moves.
+For anything else, implement `IImageSource`. Its method returns a stream, or null when the image does not exist. Give the time of the last change with the stream if you know it, because an original gets its `ETag` from that, and an image that cannot be processed is then not tried again until it changes. All visitors share the results, so a source must not look at who asks: give each group of visitors its own prefix. Give up when the storage does not answer for a while, because a read that hangs keeps its place in `MaxParallelReads` and `MaxTotalWorkingBytes`. `Identity` can name the place that the images come from, so that results stay usable when the application moves.
 
 An original is expected not to change once it is published, because stored results are used without asking the source. Give a new image a new address, or remove the old results with `IImageCache`.
 
@@ -146,7 +144,7 @@ Every option can also be set in the section `ImageFormatter`. If both set the sa
 | `ReplaceName`, `ParameterNames` | Another name in place of the standard one | none |
 | `Folders` | Prefixes and local folders | none |
 | `CacheControl` | The header `Cache-Control` for images | none |
-| `AllowOriginals` | `false` refuses an address without parameters, so visitors cannot get the originals and their metadata. [Other files](#other-files) are still sent. Keep the originals outside `wwwroot` too, because `UseStaticFiles` sends them as they are. Cannot be combined with `FailedImages` set to `Original` | `true` |
+| `AllowOriginals` | `false` refuses an address without parameters, so visitors do not get the metadata of the originals. An address such as `?format=jpeg` still gives the picture at full size. To prevent that too, limit the addresses with `AllowedParameters` or signatures. [Other files](#other-files) are still sent. Keep the originals outside `wwwroot` too, because `UseStaticFiles` sends them as they are. Cannot be combined with `FailedImages` set to `Original` | `true` |
 | `UnsupportedFiles` | `NotFound`, or `NextMiddleware` to leave them to the rest of the application, such as `UseStaticFiles`. For files that are not JPEG, PNG, GIF or WebP, with and without parameters | `NotFound` |
 | `FailedImages` | For an image that is damaged, exceeds a limit or needs too much memory: `Error` gives a 422, `Original` sends the original unchanged. That can be a large file, holds its metadata, and with `ExceptBarePreset` needs no signature if the address has only a preset | `Error` |
 | `PassThroughTypes`, `PassThroughContentSecurityPolicy` | See [other files](#other-files) | none, a policy that blocks scripts |
@@ -246,8 +244,8 @@ Images have an `ETag` that follows their content, and `If-None-Match` gives a 30
 - Set `CacheControl`, and put a content delivery network in front if you can.
 - Let that network keep a separate copy for each query string. Otherwise the first size that someone requests is shown for every size. On Azure Front Door, switch on caching for the route and choose *Use Query String*. After replacing an image under the same address, purge it there too.
 - Restrict what visitors can request, with `AllowedParameters` or with signatures.
-- Memory use follows the number and the size of the images that are made at the same time. On a small server, set `MaxTotalWorkingBytes`, for example to 200 MB, and count on 100 MB for .NET and your application on top of it. The process keeps most of this memory when it has nothing to do. Large images then wait for each other, while small ones go ahead. Leave `MaxParallelResizes` as it is, because lowering it makes small images wait too.
-- Do not use the setting `DOTNET_GCHeapHardLimit` of .NET in place of `MaxTotalWorkingBytes`. When large images reach it, requests fail with a 500. Next to `MaxTotalWorkingBytes` it saves nothing in our measurements. If you want it as a safety net, make it at least 100 MB higher, and mind that its value is hexadecimal.
+- On a small server, set `MaxTotalWorkingBytes`, for example to `209715200` for 200 MB, and count on another 100 MB for .NET and your application. Large images then wait for each other, while small ones go ahead. Leave `MaxParallelResizes` as it is, because lowering it makes small images wait too. The process keeps most of its memory when it has nothing to do.
+- `DOTNET_GCHeapHardLimit` does not replace that setting: when large images reach it, requests fail with a 500. As a safety net, set it at least 100 MB above `MaxTotalWorkingBytes`, and mind that its value is hexadecimal.
 - With a filled cache, two cores serve thousands of images per second. With an empty one, they make about 50 thumbnails per second from photographs of 1600 by 1200, and visitors wait for them. If many visitors can arrive right after a start, request the images of your busiest pages once beforehand, or let a content delivery network keep them.
 - Arm64 works as well as x64, with the same results. Thumbnails take about as long to make, but results in JPEG and originals in WebP take two to three times as long.
 - On Azure App Service, keep the cache folder on the local disk of the instance, which is the default. It is emptied at a restart. Leave room for the other applications in the plan.

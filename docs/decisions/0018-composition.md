@@ -286,4 +286,4 @@ Thumbnails and most other results take about as long as on x64, or half as long
 again. Reading WebP and writing JPEG take two to three times as long, because the
 JPEG transforms, the range and chroma steps and the reconstruction of WebP have
 vector code for x64 only. Adding it for Arm64 changes no result and no API, so it
-can follow after version 10.0.0.
+can follow later.
