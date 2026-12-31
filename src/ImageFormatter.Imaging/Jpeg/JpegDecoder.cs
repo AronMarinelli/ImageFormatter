@@ -103,16 +103,26 @@ internal static partial class JpegDecoder
         private int _width, _height, _maxH, _maxV, _interval, _size;
         private ulong _bits;
         private int _available, _eob, _start, _end, _low, _high;
-        private bool _progressive, _rgb, _described;
+        private bool _progressive, _rgb, _described, _ended;
+        private Component[] _order = [];
+        private int _unitColumns, _unit;
 
         private static int Word(ReadOnlySpan<byte> bytes) => BinaryPrimitives.ReadUInt16BigEndian(bytes);
+
+        /// <summary>Tells a file that stops from one that is wrong.</summary>
+        private void RequireData(bool present)
+        {
+            _ended = !present;
+            Require(present);
+        }
 
         private int Marker()
         {
             _token.ThrowIfCancellationRequested();
-            Require(!_data.IsEmpty && _data[0] == 255);
+            RequireData(!_data.IsEmpty);
+            Require(_data[0] == 255);
             _data = _data.TrimStart((byte)255);
-            Require(!_data.IsEmpty);
+            RequireData(!_data.IsEmpty);
             int marker = _data[0];
             _data = _data[1..];
             return marker;
@@ -120,9 +130,10 @@ internal static partial class JpegDecoder
 
         private ReadOnlySpan<byte> Segment()
         {
-            Require(_data.Length >= 2);
+            RequireData(_data.Length >= 2);
             int length = Word(_data);
-            Require(length >= 2 && length <= _data.Length);
+            Require(length >= 2);
+            RequireData(length <= _data.Length);
             var payload = _data[2..length];
             _data = _data[length..];
             return payload;
@@ -292,6 +303,29 @@ internal static partial class JpegDecoder
             _remainingBytes -= bytes;
         }
 
+        // A unit of which only some blocks arrived has brightness without colour, so it counts as missing.
+        private readonly void FillMissing()
+        {
+            foreach (var c in _components)
+            {
+                bool started = c.Progress[0] != 0;
+                if (started && (_progressive || !_order.Contains(c)))
+                {
+                    continue;
+                }
+
+                int unit = started ? _unit : 0;
+                int width = _size * (_order.Length == 1 ? 1 : c.H), height = _size * (_order.Length == 1 ? 1 : c.V);
+                int left = unit % _unitColumns * width, top = unit / _unitColumns * height;
+                for (int y = top; y < c.Output.Height; y++)
+                {
+                    _token.ThrowIfCancellationRequested();
+                    int x = y < top + height ? Math.Min(left, c.Output.Width) : 0;
+                    c.Output.Row(y)[x..].Fill(128);
+                }
+            }
+        }
+
         public PlanarImage DecodeScans(int scale, DecodeLimits limits)
         {
             _size = 8 / scale;
@@ -299,37 +333,44 @@ internal static partial class JpegDecoder
             int scans = 0;
             try
             {
-                while (!_data.TrimStart((byte)255).IsEmpty)
+                try
                 {
-                    int marker = Marker();
-                    if (marker == 0xd9)
+                    while (true)
                     {
-                        break;
-                    }
+                        _ended = _data.TrimStart((byte)255).IsEmpty;
+                        int marker = _ended ? 0xd9 : Marker();
+                        if (marker == 0xd9)
+                        {
+                            Require(_components.All(c => c.Progress[0] != 0));
+                            break;
+                        }
 
-                    if (marker != 0xda)
-                    {
-                        Metadata(marker);
-                        continue;
-                    }
+                        if (marker != 0xda)
+                        {
+                            Metadata(marker);
+                            continue;
+                        }
 
-                    var scan = Segment();
-                    InvalidImageException.RequireLimit(++scans <= limits.MaximumScans);
-                    if (scans == 1)
-                    {
-                        Allocate(scale, limits.MaximumWorkingBytes);
-                    }
+                        var scan = Segment();
+                        InvalidImageException.RequireLimit(++scans <= limits.MaximumScans);
+                        if (scans == 1)
+                        {
+                            Allocate(scale, limits.MaximumWorkingBytes);
+                        }
 
-                    Scan(scan);
+                        Scan(scan);
+                    }
                 }
-
-                Require(_components.All(c => c.Progress[0] != 0));
+                catch (InvalidImageException) when (_ended && limits.AllowTruncatedJpeg && (scans > 1 || _unit > 0))
+                {
+                    FillMissing();
+                }
 
                 if (_progressive)
                 {
                     Span<short> expanded = stackalloc short[64];
                     expanded.Clear();
-                    foreach (var c in _components)
+                    foreach (var c in _components.Where(c => c.Progress[0] != 0))
                     {
                         for (int y = 0; y < c.Rows; y++)
                         {

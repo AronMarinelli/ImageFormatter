@@ -7,4 +7,8 @@ namespace ImageFormatter.Imaging;
 /// Pixel and working buffer limits apply before image buffers are allocated. JPEG headers do not give
 /// a scan count, so decoding stops at the first scan header beyond the limit. Buffers may already be in use.
 /// </remarks>
-internal readonly record struct DecodeLimits(long MaximumPixels, long MaximumWorkingBytes, int MaximumScans);
+internal readonly record struct DecodeLimits(long MaximumPixels, long MaximumWorkingBytes, int MaximumScans)
+{
+    /// <summary>A file that ends during or after its first scan gives a picture in which the missing part is grey.</summary>
+    internal bool AllowTruncatedJpeg { get; init; }
+}

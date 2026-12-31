@@ -69,7 +69,7 @@ internal sealed partial class Settings : IDisposable
         cache.Folder = Path.GetFullPath(cache.Folder, _contentRoot);
         Cache = new(cache, host.ApplicationName, TimeProvider.System, ex => Storage(_log, ex));
         Conversion = new(options);
-        EncoderKey = FormattableString.Invariant($":{options.Effort}:{options.GifDithering}:{options.GifAlphaThreshold}");
+        EncoderKey = FormattableString.Invariant($":{options.Effort}:{options.GifDithering}:{options.GifAlphaThreshold}{(options.AllowTruncatedJpeg ? ":truncated" : "")}");
         Service = new(options, Parser, new ResultStorage(Cache), Conversion,
             (key, picture, elapsed) => Made(_log, key.Result, picture.Format!.Value, picture.Bytes!.Length, elapsed.TotalMilliseconds),
             () => Backlog(_log), provider.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout);

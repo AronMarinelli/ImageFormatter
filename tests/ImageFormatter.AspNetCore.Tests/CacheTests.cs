@@ -108,6 +108,32 @@ public sealed partial class ServerTests
     }
 
     [TestMethod]
+    public async Task CutJpegFollowsTheOptionAndNotTheCache()
+    {
+        using var site = new Site();
+        byte[] cut = Photo[..(Photo.Length / 2)];
+        site.Put("cut.jpg", cut);
+        site.Put("header.jpg", Photo[..100]);
+        foreach (bool allowed in new[] { true, false })
+        {
+            using var host = site.Start(configure: o => o.AllowTruncatedJpeg = allowed);
+            using var client = host.GetTestClient();
+            using var small = await client.GetAsync("/disk/cut.jpg" + Small);
+            Assert.AreEqual(allowed ? HttpStatusCode.OK : HttpStatusCode.UnprocessableEntity, small.StatusCode);
+            using var whole = await client.GetAsync("/disk/cut.jpg?format=jpeg");
+            Assert.AreEqual(small.StatusCode, whole.StatusCode);
+            using var header = await client.GetAsync("/disk/header.jpg" + Small);
+            Assert.AreEqual(HttpStatusCode.UnprocessableEntity, header.StatusCode);
+            CollectionAssert.AreEqual(cut, await client.GetByteArrayAsync("/disk/cut.jpg"));
+            if (allowed)
+            {
+                CollectionAssert.AreEqual(new byte[] { 255, 217 }, (await whole.Content.ReadAsByteArrayAsync())[^2..]);
+                site.AwaitStored(2);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task SpellingsOfOneFileShareTheirResult()
     {
         using var site = new Site();

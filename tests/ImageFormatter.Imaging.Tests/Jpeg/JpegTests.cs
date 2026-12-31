@@ -429,6 +429,153 @@ public sealed class JpegTests
         }
     }
 
+    [TestMethod]
+    [DataRow("gray7")]
+    [DataRow("gray33")]
+    [DataRow("420")]
+    [DataRow("422")]
+    [DataRow("440")]
+    [DataRow("444")]
+    [DataRow("alignment")]
+    [DataRow("correction-limit")]
+    [DataRow("fractional")]
+    [DataRow("progressive")]
+    [DataRow("progressive440")]
+    [DataRow("progressive444")]
+    [DataRow("rgb")]
+    [DataRow("separate")]
+    public void Allowed_truncation_shows_everything_that_arrived(string name)
+    {
+        var data = Fixture(name + ".jpg");
+        var header = JpegDecoder.ReadHeader(data);
+        var limits = new DecodeLimits(1024 * 1024, 4_000_000, 150) { AllowTruncatedJpeg = true };
+        int scan = data.AsSpan().IndexOf(new byte[] { 255, 218 });
+        int first = scan + 2 + data[scan + 3];
+        for (int scale = 1; scale <= 8; scale *= 2)
+        {
+            int width = (header.Width + scale - 1) / scale;
+            int height = (header.Height + scale - 1) / scale;
+            using var whole = JpegDecoder.Decode(data, width, height, limits, default);
+            int arrived = 0;
+            for (int n = 0; n < data.Length; n++)
+            {
+                PlanarImage decoded;
+                try
+                {
+                    decoded = JpegDecoder.Decode(data.AsSpan(0, n), width, height, limits, default);
+                }
+                catch (InvalidImageException) when (arrived == 0)
+                {
+                    continue;
+                }
+
+                using var prefix = decoded;
+                Assert.IsGreaterThan(first, n);
+                if (n >= data.Length - 2)
+                {
+                    AssertSamePicture(whole, prefix);
+                    continue;
+                }
+
+                int same = 0;
+                for (int i = 0; i < whole.ColorPlanes.Length; i++)
+                {
+                    for (int y = 0; y < whole.ColorPlanes[i].Height; y++)
+                    {
+                        var expected = whole.ColorPlanes[i].Row(y);
+                        var actual = prefix.ColorPlanes[i].Row(y);
+                        for (int x = 0; x < expected.Length; x++)
+                        {
+                            same += actual[x] == expected[x] ? 1 : 0;
+                            Assert.IsTrue(header.IsProgressive || actual[x] == expected[x] || actual[x] == 128, $"Byte {n}, plane {i}, {x}, {y}.");
+                        }
+                    }
+                }
+                Assert.IsTrue(header.IsProgressive || same >= arrived, $"Byte {n} removed samples.");
+                arrived = Math.Max(1, same);
+            }
+            Assert.IsGreaterThan(0, arrived);
+        }
+    }
+
+    [TestMethod]
+    public void Allowed_truncation_replaces_an_incomplete_unit_in_every_plane()
+    {
+        var data = Fixture("420.jpg");
+        var limits = Limits(4096) with { AllowTruncatedJpeg = true };
+        using var whole = JpegDecoder.Decode(data, 0, 0, limits, default);
+        using var image = JpegDecoder.Decode(data.AsSpan(0, data.Length * 9 / 10), 0, 0, limits, default);
+        var (light, blue) = (image.ColorPlanes[0], image.ColorPlanes[1]);
+        int row = 0;
+        while (light.Row(row).SequenceEqual(whole.ColorPlanes[0].Row(row))) { row++; }
+        int column = light.Row(row).CommonPrefixLength(whole.ColorPlanes[0].Row(row));
+        Assert.AreEqual(0, row % 16);
+        Assert.AreEqual(0, column % 16);
+        Assert.IsGreaterThan(0, row + column);
+        for (int y = row; y < image.Height; y++)
+        {
+            int kept = y < row + 16 ? column : 0;
+            Assert.IsFalse(light.Row(y)[kept..].ContainsAnyExcept((byte)128));
+            Assert.IsFalse(blue.Row(y / 2)[(kept / 2)..].ContainsAnyExcept((byte)128));
+        }
+    }
+
+    [TestMethod]
+    public void Allowed_truncation_leaves_out_the_colour_that_has_no_scan_yet()
+    {
+        var limits = Limits(4096) with { AllowTruncatedJpeg = true };
+        foreach (string name in new[] { "separate.jpg", "fractional.jpg" })
+        {
+            var data = Fixture(name);
+            int frame = data.AsSpan().IndexOf(new byte[] { 255, 192 });
+            int scan = data.AsSpan().IndexOf(new byte[] { 255, 218 });
+            byte[] one;
+            if (name == "separate.jpg")
+            {
+                int next = scan + 2 + data.AsSpan(scan + 2).IndexOf(new byte[] { 255, 218 });
+                one = data[..next];
+            }
+            else
+            {
+                data[frame + 1] = 194;
+                // The first component has eight blocks, each with a one-bit zero difference.
+                one = [.. data.AsSpan(0, scan), 255, 218, 0, 8, 1, 1, 0, 0, 0, 0, 0];
+            }
+            using var image = JpegDecoder.Decode(one, 0, 0, limits, default);
+            foreach (var plane in image.ColorPlanes[1..])
+            {
+                for (int y = 0; y < plane.Height; y++)
+                {
+                    Assert.IsFalse(plane.Row(y).ContainsAnyExcept((byte)128));
+                }
+            }
+            Assert.ThrowsExactly<InvalidImageException>(() => JpegDecoder.Decode([.. one, 255, 217], 0, 0, limits, default));
+        }
+    }
+
+    [TestMethod]
+    [DataRow("420.jpg")]
+    [DataRow("progressive.jpg")]
+    public void Allowed_truncation_still_rejects_damage(string name)
+    {
+        var data = Fixture(name);
+        var limits = Limits(4096) with { AllowTruncatedJpeg = true };
+        int cut = name == "420.jpg" ? data.Length * 3 / 4 : data.AsSpan().IndexOf(new byte[] { 255, 218 }) + 30;
+        Assert.AreNotEqual(255, data[cut - 1]);
+        using var image = JpegDecoder.Decode(data.AsSpan(0, cut), 0, 0, limits, default);
+        byte[][] endings = [[255, 217], [255, 208], [255, 1, 0, 0], [255, 218, .. data.AsSpan(cut)], [255, 196, 0, 1]];
+        foreach (byte[] ending in endings)
+        {
+            Assert.ThrowsExactly<InvalidImageException>(() => JpegDecoder.Decode([.. data.AsSpan(0, cut), .. ending], 0, 0, limits, default));
+        }
+        byte[] whole = data[..^2];
+        byte[][] segments = [[255, 1], [255, 196, 0, 1], [255, 219, 0, 2], [255, 218, 0, 3, 1, 255, 217], [7, 7]];
+        foreach (byte[] segment in segments)
+        {
+            Assert.ThrowsExactly<InvalidImageException>(() => JpegDecoder.Decode([.. whole, .. segment], 0, 0, limits, default));
+        }
+    }
+
     private static void AssertSamePicture(PlanarImage expected, PlanarImage actual)
     {
         Assert.AreEqual(expected.ColorModel, actual.ColorModel);
@@ -446,11 +593,14 @@ public sealed class JpegTests
     }
 
     [TestMethod]
-    [DataRow("progressive.jpg")]
-    [DataRow("420.jpg")]
-    public void Mutations_only_raise_image_errors(string name)
+    [DataRow("progressive.jpg", false)]
+    [DataRow("420.jpg", false)]
+    [DataRow("progressive.jpg", true)]
+    [DataRow("420.jpg", true)]
+    public void Mutations_only_raise_image_errors(string name, bool cut)
     {
         var data = Fixture(name);
+        var limits = Limits(4096) with { AllowTruncatedJpeg = cut };
         var random = new Random(715);
         for (int i = 0; i < 3000; i++)
         {
@@ -459,7 +609,8 @@ public sealed class JpegTests
             data[position] ^= (byte)random.Next(1, 256);
             try
             {
-                using var image = JpegDecoder.Decode(data, 0, 0, Limits(4096), default);
+                int length = cut ? random.Next(data.Length + 1) : data.Length;
+                using var image = JpegDecoder.Decode(data.AsSpan(0, length), 0, 0, limits, default);
             }
             catch (InvalidImageException)
             {

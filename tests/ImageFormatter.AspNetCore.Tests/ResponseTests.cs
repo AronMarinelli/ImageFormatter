@@ -153,7 +153,7 @@ public sealed partial class ServerTests
             {"ImageFormatter":{
               "MaxSourceBytes":12345678,"MaxSourcePixels":123456,"MaxWorkingBytes":9876543,
               "MaxJpegScans":42,"MaxAnimationFrames":70,"MaxAnimationPixels":7654321,"MaxProfileBytes":54321,
-              "Effort":"Thorough","GifDithering":false,"GifAlphaThreshold":77,"MaxPendingCacheWrites":3,"MaxParallelReads":5,"MaxParallelResizes":7,
+              "Effort":"Thorough","GifDithering":false,"GifAlphaThreshold":77,"AllowTruncatedJpeg":true,"MaxPendingCacheWrites":3,"MaxParallelReads":5,"MaxParallelResizes":7,
               "MaxOutputWidth":801,"MaxOutputHeight":601,"CacheControl":"private",
               "UnsupportedFiles":"PassThrough","MissingImagePath":"/img/fallback",
               "Placeholder":{"Enabled":true,"Text":"Missing","Background":"transparent","TextColor":"red","Width":321,"Height":234},
@@ -179,6 +179,7 @@ public sealed partial class ServerTests
             o.Effort = EncodingEffort.Thorough;
             o.GifDithering = false;
             o.GifAlphaThreshold = 77;
+            o.AllowTruncatedJpeg = true;
             o.MaxPendingCacheWrites = 3;
             o.MaxParallelReads = 5;
             o.MaxParallelResizes = 7;

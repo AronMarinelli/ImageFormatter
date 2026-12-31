@@ -49,6 +49,43 @@ scans can be indistinguishable from a deliberately shorter progression
 without EOI. Accept that approximation, just as with an explicit EOI
 at the same boundary.
 
+### Cut-off files on request
+
+Some sites have originals that were cut off long ago and will never be
+complete. AllowTruncatedJpeg shows them. It is off by default because of
+the growing upload described above.
+
+The option only applies when the bytes are used up, apart from FF bytes
+that would have introduced a marker, and at least one complete unit of
+the first scan has arrived. A cut in the header, in the header of the
+first scan or in its first unit leaves nothing to show and stays an
+error. A marker in the middle of a scan is damage, also when it is EOI,
+because such a file claims to be complete.
+
+| Cut in | Result |
+|---|---|
+| A sequential scan | Units up to the cut, 128 in every sample after it. A unit that arrived in part counts as missing, because it can have brightness without colour |
+| The first DC scan of a progressive file | Blocks up to the cut, zero coefficients after it, which also give 128 |
+| A later progressive scan | The whole picture, with the refinement up to the cut |
+| Tables or a scan header after the first scan, or between scans | Everything from the scans before it |
+| Before a component had its first scan | 128 for that component, so a picture with only brightness has no colour |
+
+128 is the middle of the range: grey in YCbCr, RGB and gray, dark grey in
+CMYK. A segment between scans whose length reaches past the end of the
+file cannot be told from a cut and is treated as one. Everything decoded
+before the end passed the same checks as in a complete file.
+
+A small file can now take as much time and memory as its header asks,
+where it failed early before. The limits for pixels and working memory
+hold, and a complete file with empty blocks asks for the same work at a few
+bits per block.
+
+The option is part of the cache key when it is on, so that results made
+without it stay valid. An original without parameters is
+passed on as it is, with or without the option. With parameters that ask
+for the original size and format, a cut-off file is encoded again,
+because it is not a plain original.
+
 ### Progressive storage
 
 Keep each block's nonzero map followed by signed 16-bit values for the Cartesian product of the frequencies that survive averaging on each axis (see Reduced sizes). The map still covers the entire zigzag sequence. Read the amplitude and later correction bits even for a discarded coefficient. Expand one block at a time into a zero-initialized scratch block for the unchanged inverse transform.

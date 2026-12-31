@@ -66,6 +66,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 | Parameter names: aliases, and other names in place of the standard ones; see below | none |
 | Maximum source bytes, source pixels, pixels and frames of an animation, output width and output height, working memory, JPEG scans, bytes of a colour profile. Each can be changed or switched off | safe values |
 | Effort of the encoders, dithering and the transparency threshold of GIF | fast, on, 128 |
+| JPEG that is cut off in its picture data: refuse it as damaged, or show what is present with grey in the missing part. A file cut off in its header, or damaged in another way, is refused in both cases | refuse |
 | Resizes in parallel | number of cores |
 | Reads in parallel, for each source, so that one that hangs does not delay the others | 4 |
 | Disk cache: on or off, folder, maximum size, free space to leave, minimum age before deletion and maximum age; see below | on, in the temporary folder of the system, 1 GB, 512 MB, 1 minute, none |

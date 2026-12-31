@@ -33,6 +33,9 @@ public sealed class ImageFormatterOptions
     public bool GifDithering { get; set; } = true;
     /// <summary>Alpha from 1 to 255 at which a GIF pixel becomes visible, initially 128.</summary>
     public byte GifAlphaThreshold { get; set; } = 128;
+    /// <summary>Show what is present of a JPEG that is cut off in its picture data, with the missing part in grey. False by default,
+    /// which gives 422. Results are cached, so leave this off when an original can be read before its upload ends.</summary>
+    public bool AllowTruncatedJpeg { get; set; }
     /// <summary>Cache-Control for successful pictures and 304 responses. Null (the default) omits it.</summary>
     public string? CacheControl { get; set; }
     /// <summary>Files that are not JPEG, PNG, GIF or WebP give 404 by default, also without parameters.

@@ -101,6 +101,24 @@ public sealed class ConversionTests
     }
 
     [TestMethod]
+    public void OptionShowsTheRestOfACutJpeg()
+    {
+        byte[] source = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "day.jpg"));
+        byte[] cut = source[..(source.Length * 2 / 3)];
+        var allowed = new Conversion(new() { AllowTruncatedJpeg = true });
+        foreach (var format in Formats)
+        {
+            var canvas = Canvas(format, 120, 90);
+            var error = Assert.ThrowsExactly<InvalidImageException>(() => new Conversion(new()).Encode(cut, new(), canvas, default));
+            Assert.AreEqual(ImageProblem.Damage, error.Problem);
+            Assert.AreEqual(new SourceInfo(120, 90, format), allowed.Read(allowed.Encode(cut, new(), canvas, default)!, default));
+            CollectionAssert.AreEqual(new Conversion(new()).Encode(source, new(), canvas, default), allowed.Encode(source, new(), canvas, default));
+        }
+        int scan = source.AsSpan().LastIndexOf(new byte[] { 255, 218 });
+        Assert.ThrowsExactly<InvalidImageException>(() => allowed.Encode(source.AsMemory(0, scan), new(), Canvas(ImageFileFormat.Png, 120, 90), default));
+    }
+
+    [TestMethod]
     public void LargePlaceholderFallsBackToLossyWebP()
     {
         var conversion = new Conversion(new() { MaxWorkingBytes = 32 << 20 });

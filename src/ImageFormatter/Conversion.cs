@@ -101,7 +101,10 @@ internal sealed class Conversion(ImageFormatterOptions options) : IConversion
             options.Effort == EncodingEffort.Thorough ? CompressionLevel.SmallestSize : CompressionLevel.Optimal);
 
     private Composition.Limits Limits(int length) => new(length,
-        new(options.MaxSourcePixels ?? long.MaxValue, options.MaxWorkingBytes ?? long.MaxValue, options.MaxJpegScans ?? int.MaxValue),
+        new(options.MaxSourcePixels ?? long.MaxValue, options.MaxWorkingBytes ?? long.MaxValue, options.MaxJpegScans ?? int.MaxValue)
+        {
+            AllowTruncatedJpeg = options.AllowTruncatedJpeg
+        },
         options.MaxOutputWidth ?? int.MaxValue, options.MaxOutputHeight ?? int.MaxValue,
         new(options.MaxProfileBytes ?? int.MaxValue, int.MaxValue),
         options.MaxAnimationPixels ?? long.MaxValue, options.MaxAnimationFrames ?? int.MaxValue);

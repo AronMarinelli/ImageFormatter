@@ -98,10 +98,11 @@ internal static partial class JpegDecoder
             }
         }
 
-        private readonly void MissingBits()
+        private void MissingBits()
         {
             if (_data.TrimStart((byte)255).IsEmpty)
             {
+                _ended = true;
                 throw new InvalidImageException("Incomplete JPEG scan.");
             }
 
@@ -209,6 +210,9 @@ internal static partial class JpegDecoder
             int rows = count == 1 ? order[0].Rows : Ceil(_height, 8 * _maxV);
             int restart = 0, remaining = _interval;
             _available = _eob = 0;
+            _order = order;
+            _unitColumns = columns;
+            _unit = 0;
             if (_start != 0)
             {
                 AcScan(order[0]);
@@ -259,6 +263,7 @@ internal static partial class JpegDecoder
                             }
                         }
                     }
+                    _unit++;
                 }
             }
 

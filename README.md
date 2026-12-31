@@ -130,6 +130,7 @@ Every option can also be set in the section `ImageFormatter`. If both set the sa
 | `Effort` | `Fast`, or `Thorough` for slightly smaller files that take longer to make. No effect on GIF | `Fast` |
 | `GifDithering` | Imitate missing colours in a GIF with patterns. Gives smoother gradients and larger files | `true` |
 | `GifAlphaThreshold` | Opacity from 1 to 255 from which a pixel in a GIF is visible | 128 |
+| `AllowTruncatedJpeg` | Show a JPEG of which the end is missing, with grey in the missing part, instead of a 422. Results are kept, so leave this off if an image can be requested while it is still being uploaded | `false` |
 
 ### Limits
 
