@@ -35,7 +35,9 @@ app.UseStaticFiles();
 app.Run();
 ```
 
-The folder `media` in the root of the application has to exist. `/images/logos/a.png` now returns `media/logos/a.png` as it is, and `/images/logos/a.png?preset=small` returns a WebP file of 320 pixels wide.
+This example takes its images from a folder `media` in the root of the application. `/images/logos/a.png` returns `media/logos/a.png` as it is, and `/images/logos/a.png?preset=small` returns a WebP file of 320 pixels wide.
+
+The names `/images` and `media` are only examples. `AddFolder` accepts any folder, relative to the root of the application or absolute, as long as it exists when the application starts. Without `AddFolder` no folder is needed, for example when the images are in Azure Blob Storage. See [where images come from](#where-images-come-from).
 
 Put `UseImageFormatter` before `UseStaticFiles`. Otherwise a folder that both serve gives the original and ignores the parameters.
 
