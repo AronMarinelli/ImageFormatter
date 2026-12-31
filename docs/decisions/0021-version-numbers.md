@@ -35,3 +35,4 @@ A tag on `main` starts a release, which waits for approval before it publishes.
 - The minor version and patch of an extension can differ from those of the core.
 - Whoever installs only an extension gets the core that it was made with. A correction in the core reaches them when they reference the core themselves or when the extension is released again with a higher `CoreVersion`.
 - `eng/pack.sh` refuses a tag with another major version than the target framework.
+- Packing compares each package with its version 10.0.0 on nuget.org and fails when existing code would no longer compile or run. A new extension has no such version yet, so its project leaves `PackageValidationBaselineVersion` empty until its first final release.
