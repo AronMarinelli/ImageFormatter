@@ -253,3 +253,33 @@ zero byte levels, including the edges. Alpha took more than 2.5 times
 the opaque time in 3 of the 13 final cases. For light reductions,
 more target pixels need a division for each channel. Scheduling makes
 small differences especially difficult to interpret.
+
+## Arm64
+
+Whole conversions of one generated picture of 1600×1200, on one thread, in
+median milliseconds. The machines are the shared ones of a build service with
+two processors each: Arm Neoverse N2, AMD EPYC 9V74 and the older AMD EPYC
+7763. Arm64 was measured twice, with differences of at most 3%. The last column
+is Arm64 with all vector instructions switched off.
+
+| Conversion | EPYC 9V74 | EPYC 7763 | Arm64 | Arm64, scalar |
+| --- | ---: | ---: | ---: | ---: |
+| JPEG to WebP, 320 wide | 21 | 30 | 22 | 26 |
+| JPEG to WebP, 1200 wide | 70 | 149 | 98 | 143 |
+| JPEG to JPEG, 1200 wide | 17 | 25 | 55 | 63 |
+| JPEG to PNG, 640 wide | 40 | 49 | 58 | 76 |
+| JPEG to lossless WebP, 640 wide | 27 | 36 | 54 | 57 |
+| JPEG to GIF, 640 wide | 49 | 67 | 70 | 72 |
+| PNG to WebP, 640 wide | 45 | 55 | 69 | 84 |
+| Transparent PNG to WebP, 640 wide | 68 | 84 | 105 | 142 |
+| WebP to WebP, 640 wide | 38 | 46 | 83 | 95 |
+
+The 149 is probably a disturbance by other users of that machine: with vectors
+limited to 128 bits it measured 112. Every result has the same bytes
+on all three, with and without vector instructions.
+
+Thumbnails and most other results take about as long as on x64, or half as long
+again. Reading WebP and writing JPEG take two to three times as long, because the
+JPEG transforms, the range and chroma steps and the reconstruction of WebP have
+vector code for x64 only. Adding it for Arm64 changes no result and no API, so it
+can follow after version 10.0.0.

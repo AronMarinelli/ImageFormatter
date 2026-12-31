@@ -244,6 +244,7 @@ Images have an `ETag` that follows their content, and `If-None-Match` gives a 30
 - Restrict what visitors can request, with `AllowedParameters` or with signatures.
 - Memory use grows with `MaxParallelResizes`. Lower it on a small server. A WebP of 3200 by 2400 pixels takes about 80 MB while it is made, and about 110 MB with transparency.
 - With a filled cache, two cores serve thousands of images per second. With an empty one, they make about 50 thumbnails per second from photographs of 1600 by 1200, and visitors wait for them. If many visitors can arrive right after a start, request the images of your busiest pages once beforehand, or let a content delivery network keep them.
+- Arm64 works as well as x64, with the same results. Thumbnails take about as long to make, but results in JPEG and originals in WebP take two to three times as long.
 - On Azure App Service, keep the cache folder on the local disk of the instance, which is the default. It is emptied at a restart. Leave room for the other applications in the plan.
 
 ## Building

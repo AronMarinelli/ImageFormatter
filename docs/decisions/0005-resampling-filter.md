@@ -159,4 +159,5 @@ and 303.693 → 14.006 ms with alpha. At 1600×1067 the corresponding
 times were 88.101 → 22.457 and 714.143 → 62.423 ms. The two
 128-bit opaque ratios (3.76× and 3.92×) fell short of 4×. The
 1600-wide alpha ratio was 2.78× the new opaque time. Neither input
-showed a difference in samples. No Arm64 hardware was measured.
+showed a difference in samples. Decision 0018 has whole
+conversions on Arm64.

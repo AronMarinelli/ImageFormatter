@@ -14,10 +14,10 @@ The first release is the pre-release 10.0.0-preview.1. The major version follows
 ## Before version 10.0.0
 
 - Reactions to the preview, above all on the public API
-- Measurements of speed on Arm64. All tests run there with every change
 
 ## After the first release
 
+- Faster JPEG results and WebP originals on Arm64, which take two to three times as long as on x64. Thumbnails do not; see [decision 0018](decisions/0018-composition.md)
 - `ImageFormatter.S3`: images from S3 and from services with the same interface
 - A setting that refuses addresses without parameters, for a host that does not want to publish its originals and their metadata
 - Removing metadata from a JPEG that already has the right size without encoding it again
