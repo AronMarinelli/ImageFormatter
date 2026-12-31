@@ -410,6 +410,7 @@ public sealed partial class ServerTests
             builder.AddFolder("/disk", site.Originals);
             builder.Services.AddImageFormatter(o => o.MaxOutputHeight = 60);
             Assert.ThrowsExactly<InvalidOperationException>(() => builder.Services.AddImageFormatter(new Microsoft.Extensions.Configuration.ConfigurationManager()));
+            Assert.ThrowsExactly<ArgumentNullException>(() => builder.Services.AddImageFormatter((Microsoft.Extensions.Configuration.IConfiguration)null!));
         });
         using var client = host.GetTestClient();
         using var response = await client.GetAsync("/disk/a.jpg?w=20&high=20");

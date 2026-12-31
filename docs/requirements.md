@@ -9,7 +9,7 @@
 | GIF | Yes, including animation | Yes, including animation |
 | WebP | Lossy, lossless, transparency | Lossy, lossless, transparency |
 
-AVIF, JPEG XL, BMP, TIFF and SVG are out of scope for the first version.
+AVIF, JPEG XL, BMP, TIFF and SVG are not supported.
 
 An animated GIF stays animated when the output is GIF. For any other output, and for an animated WebP, the first frame is used.
 
@@ -84,7 +84,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 - The only fixed bounds are those of a file format, such as 16,383 pixels per side for WebP. Asking for more is a 400 that says so, like asking for more than the maximum output size.
 - When the request does not ask for too much, but the result would be too large because the original is, that counts as an image that exceeds a limit. An example is a preset with only a format, used for a very large photograph.
 - The redirect for a missing image keeps the query, so the replacement gets the same size and format. The built-in placeholder is drawn at the requested size, so its text stays sharp. The text wraps and shrinks to fit, and is left out when the image is too small to read it. A `background` in the query takes precedence over the configured background. If the replacement is missing too, the answer is a 404 and not another redirect. A placeholder that would need more working memory than allowed is skipped, and that is logged once.
-- When addresses without parameters are refused, an address with only unknown or empty parameters is refused too, and the source is not asked, so the answer does not tell whether the file exists. Files that are served unchanged are still sent. Sending the original of an image that cannot be processed would publish it after all, so that combination is an error at start.
+- When addresses without parameters are refused, an address with only unknown or empty parameters is refused too, and the source is not asked, so the answer does not tell whether the file exists. Files that are served unchanged are still sent. The option withholds the metadata of an original, not the picture itself: a request for its own format gives it at full size. Presets as the only parameter, or signatures, limit that. A missing file is not redirected to an image that would be refused for the same reason. Sending the original of an image that cannot be processed would publish it after all, so that combination is an error at start.
 - Anything specific to a host, such as rewriting addresses, is ordinary middleware in the host.
 
 ## Sources
@@ -155,7 +155,7 @@ A signature stops visitors from composing addresses of their own, for example th
 - Simultaneous requests for the same new result cause one job.
 - Resizes run in parallel up to the configured number. The rest wait.
 - With a maximum for the working memory of all resizes together, a job starts only when its share is free. The share is an upper estimate from the header of the original and the size of the result. Smaller jobs that fit go ahead of one that waits, but only for a time, so that every job gets its turn. A job that is larger than the whole maximum runs alone. Stored results and files that are sent unchanged do not count.
-- A job that waits for memory holds no original and keeps no other job from reading or resizing.
+- A job that waits for memory holds no original and keeps no other job from reading or resizing. A job whose source hangs does keep its share, until its visitors leave, so a source written by the host needs a time limit.
 - An image that cannot be processed is remembered, and tried again only when its time or length changes, or after the host removes results. Repeated requests for it then cost no more than for any other image. This needs a source that gives the time of the last change.
 - Limits are checked before memory is allocated. They are on by default, because without them a single address or a small crafted file can use up all memory.
 - Work stops when the visitor disconnects, unless another request waits for the same result.

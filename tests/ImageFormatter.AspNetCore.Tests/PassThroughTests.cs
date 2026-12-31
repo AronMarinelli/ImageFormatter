@@ -425,6 +425,23 @@ public sealed partial class ServerTests
     }
 
     [TestMethod]
+    [DataRow("/remote/missing.svg", "/remote/none.png", 410)]
+    [DataRow("/remote/missing.svg?width=20", "/remote/none.png", 302)]
+    [DataRow("/remote/missing.svg", "/remote/logo.svg", 302)]
+    public async Task MissingFileIsNotRedirectedToARefusedImage(string path, string replacement, int status)
+    {
+        using var server = Server(o =>
+        {
+            Listed(o);
+            o.AllowOriginals = false;
+            o.MissingImagePath = replacement;
+        }, register: b => b.AddSource("/remote", new Files()));
+        using var client = server.GetTestClient();
+        using var response = await client.GetAsync(path);
+        Assert.AreEqual(status, (int)response.StatusCode);
+    }
+
+    [TestMethod]
     [DataRow(".svg", "SVG")]
     [DataRow("svg", ".svg")]
     public async Task CodeWinsFromAnExtensionInAnotherSpelling(string file, string code)

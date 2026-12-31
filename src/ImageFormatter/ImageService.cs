@@ -101,14 +101,22 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     /// <summary>Keeps the jobs of this moment from storing their result or sharing it with later visitors, and forgets refusals.</summary>
     internal void Expire() => Interlocked.Increment(ref _version);
 
+    private bool IsListed(string path, out string? type)
+    {
+        string extension = Path.GetExtension(path);
+        type = null;
+        return extension.Length != 0 && (options.PassThroughTypes.TryGetValue(extension, out type) ||
+            options.PassThroughTypes.TryGetValue(extension[1..], out type));
+    }
+
+    /// <summary>True when the answer is certain without asking the source.</summary>
+    internal bool Refuses(string path, ImageRequest request) => request.IsOriginal && !options.AllowOriginals && !IsListed(path, out _);
+
     internal async Task<Picture> GetAsync(IImageSource source, string path, CacheKey key, ImageRequest request,
         CancellationToken token)
     {
-        string extension = Path.GetExtension(path);
-        string? type = null;
-        bool listed = extension.Length != 0 && (options.PassThroughTypes.TryGetValue(extension, out type) ||
-            options.PassThroughTypes.TryGetValue(extension[1..], out type));
-        if (request.IsOriginal && !options.AllowOriginals && !listed)
+        bool listed = IsListed(path, out string? type);
+        if (Refuses(path, request))
         {
             return new(Failure.Bare);
         }

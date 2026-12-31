@@ -14,7 +14,11 @@ public static class ImageFormatterServiceCollectionExtensions
     /// <summary>Reads the given section, then applies the code.</summary>
     /// <exception cref="InvalidOperationException">An earlier call has chosen the section.</exception>
     public static ImageFormatterBuilder AddImageFormatter(this IServiceCollection services, IConfiguration section,
-        Action<ImageFormatterOptions>? configure = null) => Register(services, section, configure);
+        Action<ImageFormatterOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        return Register(services, section, configure);
+    }
 
     private static ImageFormatterBuilder Register(IServiceCollection services, IConfiguration? section,
         Action<ImageFormatterOptions>? configure)

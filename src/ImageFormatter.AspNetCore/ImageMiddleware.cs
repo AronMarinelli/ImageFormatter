@@ -88,7 +88,8 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                 }
                 break;
             case Failure.Missing:
-                if (options.MissingImagePath is { } url && !string.Equals(request.Path.Value, url, StringComparison.Ordinal))
+                if (options.MissingImagePath is { } url && !string.Equals(request.Path.Value, url, StringComparison.Ordinal) &&
+                    !settings.Service.Refuses(url, image))
                 {
                     var location = request.PathBase.ToUriComponent() + Escape(url) + request.QueryString.ToUriComponent();
                     if (options.Signatures != SignatureMode.Off)

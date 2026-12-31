@@ -258,7 +258,14 @@ waiting jobs costs no memory.
 - A job larger than the total counts as the total, and so runs alone.
   MaxWorkingBytes still decides what is refused.
 - A source that hangs keeps its share, like its read slot, until the visitors
-  leave.
+  leave. Unlike the slot, the share is then missing for other sources too. A
+  share for each source would leave memory unused when only one of them is busy.
+- A constant stream of small images that are not stored yet slows down large
+  ones that each take nearly the whole total. With 24 visitors who asked for
+  thumbnails without a pause and a total just above one photograph, one photograph
+  a second was made instead of fifteen. Each of them still got its turn, and
+  six visitors with short pauses had no such effect. A shorter time to go
+  ahead would make the thumbnails wait longer in all other cases.
 - Placeholders count too. Stored results, bare originals and files that are
   passed on hold only a small buffer and do not count.
 

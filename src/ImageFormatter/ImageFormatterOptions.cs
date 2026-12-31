@@ -40,8 +40,9 @@ public sealed class ImageFormatterOptions
     public bool AllowTruncatedJpeg { get; set; }
     /// <summary>Cache-Control for successful pictures and 304 responses. Null (the default) omits it.</summary>
     public string? CacheControl { get; set; }
-    /// <summary>True by default. False refuses an address without parameters with 403, so that originals and their metadata are not
-    /// published. Files of PassThroughTypes are still sent. Not possible together with FailedImages set to Original.</summary>
+    /// <summary>True by default. False refuses an address without parameters with 403, so that the metadata of originals is not
+    /// published. The picture itself can still be requested at full size, unless AllowedParameters or Signatures prevent that.
+    /// Files of PassThroughTypes are still sent. Not possible together with FailedImages set to Original.</summary>
     public bool AllowOriginals { get; set; } = true;
     /// <summary>Files that are not JPEG, PNG, GIF or WebP give 404 by default, also without parameters.
     /// NextMiddleware leaves them to the rest of the application, such as UseStaticFiles.</summary>
