@@ -141,6 +141,9 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                 }
                 response.StatusCode = 404;
                 break;
+            case Failure.Bare:
+                await ErrorAsync(context, 403, "An address without parameters is not permitted.").ConfigureAwait(false);
+                return;
             case Failure.Unsupported:
                 if (options.UnsupportedFiles == UnsupportedFilePolicy.NextMiddleware)
                 {

@@ -9,7 +9,7 @@ internal sealed class ImageSourceException(Exception cause) : IOException("The i
     internal static IOException WrongLength() => new("The image source stream does not match its declared content length.");
 }
 
-internal enum Failure { None, Missing, Unsupported, Damaged, Limit, Memory, Size }
+internal enum Failure { None, Missing, Bare, Unsupported, Damaged, Limit, Memory, Size }
 
 /// <summary>Holds its content in one of three forms: in memory, in the cache, or as the original with its first bytes in Bytes.
 /// The receiver disposes the last two. Hash identifies the content and is null when the source says too little about it.</summary>
@@ -105,6 +105,10 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         string? type = null;
         bool listed = extension.Length != 0 && (options.PassThroughTypes.TryGetValue(extension, out type) ||
             options.PassThroughTypes.TryGetValue(extension[1..], out type));
+        if (request.IsOriginal && !options.AllowOriginals && !listed)
+        {
+            return new(Failure.Bare);
+        }
         if (request.IsOriginal || listed)
         {
             // The extension can be wrong, so there can be a result after all.
@@ -113,8 +117,12 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
                 return FromCache(entry);
             }
             // A stream has one reader, so this is not a job that visitors share.
-            var original = await FromSourceAsync(() => StreamAsync(source, path, key, !request.IsOriginal, type, token), token)
+            var original = await FromSourceAsync(() => StreamAsync(source, path, key, !(request.IsOriginal && options.AllowOriginals), type, token), token)
                 .ConfigureAwait(false);
+            if (request.IsOriginal && original is { Format: not null, Stream: null })
+            {
+                return new(Failure.Bare);
+            }
             if (request.IsOriginal || original.Format == null)
             {
                 return original;

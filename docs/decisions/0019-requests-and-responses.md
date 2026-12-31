@@ -73,6 +73,15 @@ response until the source has ended exactly there. A client and every cache on
 the way then see an incomplete transfer when the source was longer or shorter,
 and never a complete picture with missing data.
 
+AllowOriginals set to false refuses such a request with 403, for a host that
+does not want to publish its originals. Look at the effective parameters, so
+that an unknown or empty one does not get around it. Refuse before asking the
+source, because the answer would otherwise tell which files exist. Files of
+PassThroughTypes are still sent: a preset gives the same file, so refusing it
+would hide nothing. When such a file turns out to be a supported image, refuse
+it after its first bytes. FailedImages set to Original would publish originals
+after all, so refuse that combination at start.
+
 For processing, read the same first bytes and stop there when the format is
 unknown. An unsupported file above the source limit is then a 404 and not a
 422, with and without parameters. Allocate a known-length input once after checking its size.

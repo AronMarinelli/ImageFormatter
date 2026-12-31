@@ -222,6 +222,7 @@ internal sealed partial class Settings : IDisposable
         Require(o.Cache.MaxPendingWrites is not <= 0, "Cache.MaxPendingWrites", positive);
         Require(Enum.IsDefined(o.UnsupportedFiles), nameof(o.UnsupportedFiles), "use NotFound or NextMiddleware");
         Require(Enum.IsDefined(o.FailedImages), nameof(o.FailedImages), "use Error or Original");
+        Require(o.AllowOriginals || o.FailedImages != FailedImagePolicy.Original, nameof(o.FailedImages), "use Error, or allow originals with AllowOriginals");
         foreach (var (name, type) in o.PassThroughTypes)
         {
             string extension = name.StartsWith('.') ? name : "." + name;

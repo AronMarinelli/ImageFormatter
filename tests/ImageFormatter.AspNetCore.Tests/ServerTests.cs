@@ -415,6 +415,7 @@ public sealed partial class ServerTests
     [DataRow("\"PassThroughContentSecurityPolicy\":\"style-src 'none'; scrpt-src 'none'\"")]
     [DataRow("\"PassThroughContentSecurityPolicy\":\"style-src 'none', scrpt-src 'none'\"")]
     [DataRow("\"MaxOutputWidth\":0")]
+    [DataRow("\"AllowOriginals\":false,\"FailedImages\":\"Original\"")]
     [DataRow("\"ParameterAliases\":{\"width\":\"Height\"}")]
     [DataRow("\"Unknown\":true")]
     public void Startup(string property)

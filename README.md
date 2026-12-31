@@ -144,6 +144,7 @@ Every option can also be set in the section `ImageFormatter`. If both set the sa
 | `ReplaceName`, `ParameterNames` | Another name in place of the standard one | none |
 | `Folders` | Prefixes and local folders | none |
 | `CacheControl` | The header `Cache-Control` for images | none |
+| `AllowOriginals` | `false` refuses an address without parameters, so visitors cannot get the originals and their metadata. [Other files](#other-files) are still sent. Keep the originals outside `wwwroot` too, because `UseStaticFiles` sends them as they are. Cannot be combined with `FailedImages` set to `Original` | `true` |
 | `UnsupportedFiles` | `NotFound`, or `NextMiddleware` to leave them to the rest of the application, such as `UseStaticFiles`. For files that are not JPEG, PNG, GIF or WebP, with and without parameters | `NotFound` |
 | `FailedImages` | For an image that is damaged, exceeds a limit or needs too much memory: `Error` gives a 422, `Original` sends the original unchanged. That can be a large file, holds its metadata, and with `ExceptBarePreset` needs no signature if the address has only a preset | `Error` |
 | `PassThroughTypes`, `PassThroughContentSecurityPolicy` | See [other files](#other-files) | none, a policy that blocks scripts |
@@ -229,7 +230,7 @@ string url = signer.Sign("/images/photo.jpg?width=400&format=webp");
 | Situation | Response |
 |---|---|
 | Invalid value, unknown preset, or the address or preset asks for a larger size than allowed | 400 |
-| Parameter not allowed, signature missing or wrong | 403 |
+| Parameter not allowed, signature missing or wrong, or no parameters while `AllowOriginals` is `false` | 403 |
 | Image does not exist | `MissingImagePath`, else the placeholder with status 404, else the next middleware. A placeholder that needs more memory than `MaxWorkingBytes` is skipped |
 | File is not a supported image | The file itself if `PassThroughTypes` has its extension, else 404 or the next middleware |
 | Image is damaged, exceeds a limit, needs more memory than `MaxWorkingBytes`, or is too large for a request that names no size | 422 with a text that says which, or the original if `FailedImages` is `Original` |

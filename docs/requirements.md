@@ -71,6 +71,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 | Reads in parallel, for each source, so that one that hangs does not delay the others | 4 |
 | Disk cache: on or off, folder, maximum size, free space to leave, minimum age before deletion and maximum age; see below | on, in the temporary folder of the system, 1 GB, 512 MB, 1 minute, none |
 | `Cache-Control` | none |
+| Addresses without parameters: send the original, or refuse them with a 403; see below | send |
 | Unsupported files: 404, or leave them to the next middleware | 404 |
 | Images that cannot be processed because of damage, a limit or working memory: 422, or the original unchanged | 422 |
 | Extensions of unsupported files to serve unchanged, each with its content type, and the `Content-Security-Policy` for them; see below | none, a policy that blocks scripts |
@@ -82,6 +83,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 - The only fixed bounds are those of a file format, such as 16,383 pixels per side for WebP. Asking for more is a 400 that says so, like asking for more than the maximum output size.
 - When the request does not ask for too much, but the result would be too large because the original is, that counts as an image that exceeds a limit. An example is a preset with only a format, used for a very large photograph.
 - The redirect for a missing image keeps the query, so the replacement gets the same size and format. The built-in placeholder is drawn at the requested size, so its text stays sharp. The text wraps and shrinks to fit, and is left out when the image is too small to read it. A `background` in the query takes precedence over the configured background. If the replacement is missing too, the answer is a 404 and not another redirect. A placeholder that would need more working memory than allowed is skipped, and that is logged once.
+- When addresses without parameters are refused, an address with only unknown or empty parameters is refused too, and the source is not asked, so the answer does not tell whether the file exists. Files that are served unchanged are still sent. Sending the original of an image that cannot be processed would publish it after all, so that combination is an error at start.
 - Anything specific to a host, such as rewriting addresses, is ordinary middleware in the host.
 
 ## Sources

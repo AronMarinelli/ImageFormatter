@@ -383,6 +383,48 @@ public sealed partial class ServerTests
     }
 
     [TestMethod]
+    [DataRow("/remote/photo.jpg", 403, 0)]
+    [DataRow("/remote/photo.jpg?unknown=1", 403, 0)]
+    [DataRow("/remote/photo.jpg?width=", 403, 0)]
+    [DataRow("/remote/missing.jpg", 403, 0)]
+    [DataRow("/remote/scan.bin", 403, 0)]
+    [DataRow("/remote/photo.svg", 403, 1)]
+    [DataRow("/remote/logo.svg", 200, 1)]
+    [DataRow("/remote/logo.svg?preset=small", 200, 1)]
+    [DataRow("/remote/photo.svg?preset=small", 200, 2)]
+    [DataRow("/remote/missing.svg", 410, 1)]
+    [DataRow("/remote/scan.bin?width=20", 404, 1)]
+    public async Task OriginalsCanBeKeptFromVisitors(string path, int status, int calls)
+    {
+        var files = new Files();
+        using var server = Server(o =>
+        {
+            Listed(o);
+            o.MaxSourceBytes = null;
+            o.AllowOriginals = false;
+        }, register: b => b.AddSource("/remote", files));
+        using var client = server.GetTestClient();
+        foreach (var method in new[] { HttpMethod.Head, HttpMethod.Get })
+        {
+            files.Calls = 0;
+            using var request = new HttpRequestMessage(method, path);
+            using var response = await client.SendAsync(request);
+            Assert.AreEqual(status, (int)response.StatusCode);
+            Assert.AreEqual(calls, files.Calls);
+            if (status == 403)
+            {
+                Assert.IsTrue(response.Headers.CacheControl!.NoStore);
+                Assert.IsNull(response.Headers.ETag);
+            }
+            if (method == HttpMethod.Get)
+            {
+                CollectionAssert.AreNotEqual(Photo, await response.Content.ReadAsByteArrayAsync());
+            }
+        }
+        Assert.AreEqual(0, files.Open);
+    }
+
+    [TestMethod]
     [DataRow(".svg", "SVG")]
     [DataRow("svg", ".svg")]
     public async Task CodeWinsFromAnExtensionInAnotherSpelling(string file, string code)
