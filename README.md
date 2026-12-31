@@ -52,6 +52,8 @@ Put `UseImageFormatter` before `UseStaticFiles`. Otherwise a folder that both se
 | `ImageFormatter.Signing` | Sign addresses in an application that only creates links. Also for .NET Standard 2.0 |
 | `ImageFormatter`, `ImageFormatter.Imaging` | Parts of the above, installed automatically |
 
+`ImageFormatter.AzureBlob` has a version number of its own and works with later versions of `ImageFormatter.AspNetCore` too. It installs the version that it was made with, so reference `ImageFormatter.AspNetCore` as well if you want a newer one.
+
 ## Parameters
 
 | Parameter | Values | Default |

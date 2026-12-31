@@ -1,4 +1,11 @@
 <Project>
+  <!-- A release of an extension is built with the published core that its package asks for. Built with the current source, it could
+       use something that this core does not have yet. -->
+  <ItemGroup Condition="'$(CoreVersion)' != ''">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)ImageFormatter.AspNetCore/ImageFormatter.AspNetCore.csproj" Condition="'$(UsePublishedCore)' != 'true'" />
+    <PackageReference Include="ImageFormatter.AspNetCore" Version="$(CoreVersion)" Condition="'$(UsePublishedCore)' == 'true'" />
+  </ItemGroup>
+
   <Target Name="RejectPackageDependencies" BeforeTargets="CollectPackageReferences;CoreCompile" Condition="'$(AllowPackageDependencies)' != 'true'">
     <ItemGroup>
       <_ShippedPackageReference Include="@(PackageReference)" Condition="'%(PackageReference.IsImplicitlyDefined)' != 'true'" />

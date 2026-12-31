@@ -2,6 +2,7 @@
   <PropertyGroup>
     <Description>Azure Blob Storage image source for ImageFormatter.</Description>
     <AllowPackageDependencies>true</AllowPackageDependencies>
+    <CoreVersion>10.0.0-preview.3</CoreVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -9,6 +10,5 @@
     <PackageReference Include="Azure.Core" Version="1.65.1" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
     <InternalsVisibleTo Include="ImageFormatter.AzureBlob.Tests" />
-    <ProjectReference Include="../ImageFormatter.AspNetCore/ImageFormatter.AspNetCore.csproj" />
   </ItemGroup>
 </Project>
