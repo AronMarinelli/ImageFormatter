@@ -329,6 +329,8 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         await reads.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            // A released slot can still reach a job that was cancelled while it waited.
+            token.ThrowIfCancellationRequested();
             input = await FromSourceAsync(() => ReadAsync(source, path, token), token).ConfigureAwait(false);
             if (input.Failure != Failure.None)
             {

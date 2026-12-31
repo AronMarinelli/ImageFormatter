@@ -595,6 +595,55 @@ public sealed class ServiceTests
         Assert.AreEqual(20, pipeline.Source.Opens);
     }
 
+    private sealed class TokenCache(string path) : IResultStorage
+    {
+        private readonly CacheKey _key = CacheKey.Create("test", path, "small");
+        internal readonly TaskCompletionSource<CancellationToken> Token = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<CacheEntry?> ReadAsync(CacheKey key, CancellationToken token)
+        {
+            if (key == _key)
+            {
+                Token.SetResult(token);
+            }
+            return Task.FromResult<CacheEntry?>(null);
+        }
+        public Task StoreAsync(CacheKey key, ImageFileFormat format, byte[] content, Func<bool> current) => Task.CompletedTask;
+        public Task<Func<bool>> WatchAsync() => Task.FromResult<Func<bool>>(() => true);
+    }
+
+    [TestMethod]
+    public async Task ReadSlotOfADepartedVisitorDoesNotOpenTheSource()
+    {
+        var options = new ImageFormatterOptions { MaxParallelReads = 1 };
+        var cache = new TokenCache("departed");
+        using var service = new ImageService(options, new(options), cache, new Fake(), (_, _, _) => { }, () => Assert.Fail());
+        var source = new Origin();
+        Task<Picture> Run(string path, CancellationToken token = default) => service.GetAsync(source, path,
+            CacheKey.Create("test", path, "small"), new() { Width = 2 }, token);
+        var first = Run("first");
+        await source.Started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        using var visitor = new CancellationTokenSource();
+        var departed = Run("departed", visitor.Token);
+        var token = await cache.Token.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Delay(100, CancellationToken.None);
+        using var hold = new ManualResetEventSlim();
+        // Callbacks run from the newest to the oldest, so this one keeps the departed visitor in the queue.
+        using var last = token.Register(() => hold.Wait(TimeSpan.FromSeconds(30)));
+        try
+        {
+            await visitor.CancelAsync();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => departed);
+            source.Resume.SetResult();
+            await first.WaitAsync(TimeSpan.FromSeconds(30));
+            await Run("next").WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.AreEqual(2, source.Opens);
+        }
+        finally
+        {
+            hold.Set();
+        }
+    }
+
     [TestMethod]
     public async Task UnknownLengthStopsAtLimit()
     {
