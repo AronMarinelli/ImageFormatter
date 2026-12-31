@@ -166,6 +166,31 @@ encoder options and text. Results of originals carry the same encoder options
 in their key, so changing one does not serve files made with the former value.
 A cached drawing remains a 404 with no-store to visitors.
 
+## Many visitors at once
+
+A catalogue of 1000 photographs of 1600×1200, shown 40 to a page as WebP of at
+most 320×320. The server had two cores and 2 GB, and its source took 60 ms to
+open a file. Each visitor used six connections, opened a random page, waited
+about five seconds and opened the next. The visitors ran on other cores of the
+same machine, so the network is not included. Browser caches were not simulated.
+
+| Cache | Visitors | Images per second | Page, median | Page, 95% | Peak memory |
+|---|---:|---:|---:|---:|---:|
+| Empty, right after a start | 1 | 12 | 3.2 s | | 108 MB |
+| Empty | 1 | | 0.9 s | | 119 MB |
+| Empty | 10 | | 0.4 s | 5.2 s | 125 MB |
+| Empty | 100 | | 21 s | 23 s | 149 MB |
+| Filled | 100 | 631 | under 0.01 s | 0.01 s | 171 MB |
+| Filled | 300 | 1899 | 0.01 s | 0.02 s | 190 MB |
+| Filled | 1000 | 5947 | 0.01 s | 1.6 s | 311 MB |
+| Filled, 50 visitors without a pause | 50 | 16669 | 0.11 s | 0.17 s | 311 MB |
+| Filled, while 60 others ask for new images | 300 | 1597 | 0.11 s | 1.5 s | 215 MB |
+
+No request of these failed or gave the content of another image, and the source
+was opened once for each original. The rate with a filled cache follows the pauses of the visitors,
+except in the row without a pause. A new thumbnail costs about 40 ms of
+one core, so 1000 of them take around 20 seconds, whatever the number of visitors.
+
 ## Host defaults
 
 - 32 MiB admits large camera originals including the 15 MB workload and

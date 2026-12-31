@@ -157,9 +157,9 @@ Planes of 3200×2400, one run each on a busy machine, against the encoder above:
 |---|---|---:|---:|---:|
 | Shadow | Fast | 221446 → 260093 | 6752 → 162 | 836 → 14 |
 | Feathered edge | Fast | 384688 → 442192 | 3038 → 455 | 497 → 16 |
-| Feathered edge | Thorough | 384688 → 435662 | 32127 → 1472 | 2590 → 17 |
+| Feathered edge | Thorough | 384688 → 435662 | 32127 → 1453 | 2590 → 22 |
 | Radial fade | Fast | 223040 → 215287 | 1491 → 274 | 488 → 14 |
-| Radial fade | Thorough | 183121 → 209899 | 27248 → 661 | 2460 → 15 |
+| Radial fade | Thorough | 183121 → 209899 | 27248 → 914 | 2460 → 17 |
 
 Soft fades lose the tile prediction of the encoder above. For the shadow that
 adds 4% to the complete file. Ten kinds of plane at 1500×1000 became 18% smaller
