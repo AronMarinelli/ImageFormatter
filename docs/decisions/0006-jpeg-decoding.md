@@ -72,7 +72,8 @@ because such a file claims to be complete.
 
 128 is the middle of the range: grey in YCbCr, RGB and gray, dark grey in
 CMYK. A segment between scans whose length reaches past the end of the
-file cannot be told from a cut and is treated as one. Everything decoded
+file is treated as a cut, unless the file still ends with its end marker. Without
+that marker a wrong length cannot be told from a cut. Everything decoded
 before the end passed the same checks as in a complete file.
 
 A small file can now take as much time and memory as its header asks,

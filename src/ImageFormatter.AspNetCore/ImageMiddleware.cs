@@ -151,7 +151,7 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                 return;
             case Failure.Memory:
                 settings.Warn(key, request.Path, result.Failure);
-                await ErrorAsync(context, 422, "The image needs more working memory than the configured limit.").ConfigureAwait(false);
+                await ErrorAsync(context, 422, "The image needs more working memory than allowed.").ConfigureAwait(false);
                 return;
             case Failure.Limit:
                 await ErrorAsync(context, 422, "The original exceeds a configured limit.").ConfigureAwait(false);

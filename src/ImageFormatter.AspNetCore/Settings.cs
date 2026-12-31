@@ -147,7 +147,7 @@ internal sealed partial class Settings : IDisposable
     [LoggerMessage(3, LogLevel.Warning, "{Path} is damaged")]
     private static partial void Damaged(ILogger logger, string? path);
 
-    [LoggerMessage(6, LogLevel.Warning, "{Path} needs more than MaxWorkingBytes")]
+    [LoggerMessage(6, LogLevel.Warning, "{Path} needs more working memory than MaxWorkingBytes or .NET allows")]
     private static partial void TooLarge(ILogger logger, string? path);
 
     [LoggerMessage(7, LogLevel.Warning, "{Path} exceeds a limit, so the original is sent")]

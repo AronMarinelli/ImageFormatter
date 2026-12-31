@@ -44,7 +44,7 @@ internal static class AlphaEncoder
         {
             var header = new Bits();
             int packed = Pack(alpha, histogram, colors, header, data, token);
-            best = Compress(header, data[..(packed * height)], packed, 0, tables, thorough, width * height, out _, token);
+            best = Smallest(header, data[..(packed * height)], packed, 0, tables, thorough, null, width * height, token);
         }
         if (colors > 16 || thorough)
         {
@@ -55,7 +55,7 @@ internal static class AlphaEncoder
                 Filter(alpha, filter, data, token);
                 var header = new Bits();
                 header.Put(0, 1);
-                best = Compress(header, data, width, filter, tables, thorough, best?.Length - 1 ?? width * height, out _, token) ?? best;
+                best = Smallest(header, data, width, filter, tables, thorough, best, width * height, token);
             }
         }
         if (best == null)
@@ -69,6 +69,14 @@ internal static class AlphaEncoder
             }
         }
         return best;
+    }
+
+    /// <summary>A deeper search finds longer matches but not always a smaller file, so Thorough also keeps the result of Fast.</summary>
+    private static byte[]? Smallest(Bits header, ReadOnlySpan<byte> data, int width, int filter, Tables tables, bool thorough,
+        byte[]? best, int raw, CancellationToken token)
+    {
+        best = Compress(header.Copy(token), data, width, filter, tables, false, best?.Length - 1 ?? raw, out _, token) ?? best;
+        return thorough ? Compress(header, data, width, filter, tables, true, best?.Length - 1 ?? raw, out _, token) ?? best : best;
     }
 
     private static int Pack(Plane alpha, ReadOnlySpan<int> histogram, int colors, Bits header, Span<byte> data, CancellationToken token)
@@ -178,7 +186,7 @@ internal static class AlphaEncoder
             {
                 if (packed == 0) { break; }
                 var match = Match.Unpack(packed);
-                foreach (byte value in data[start..match.Start]) { codes[0].Counts[value]++; }
+                Count(data[start..match.Start], codes[0], token);
                 int length = Entropy.Symbol(match.Length), distance = Entropy.Symbol(match.Distance);
                 codes[0].Counts[256 + length]++;
                 codes[4].Counts[distance]++;
@@ -186,7 +194,7 @@ internal static class AlphaEncoder
                 start = match.Start + match.Length;
             }
         }
-        foreach (byte value in data[start..]) { codes[0].Counts[value]++; }
+        Count(data[start..], codes[0], token);
         foreach (var code in codes) { code.Write(bits, true); }
         size = (bits.Length + extra + codes[0].DataBits + codes[4].DataBits + 7) / 8;
         if (size >= limit)
@@ -202,7 +210,7 @@ internal static class AlphaEncoder
             {
                 if (packed == 0) { break; }
                 var match = Match.Unpack(packed);
-                foreach (byte value in data[start..match.Start]) { codes[0].Emit(bits, value); }
+                Emit(data[start..match.Start], codes[0], bits, token);
                 int length = Entropy.Symbol(match.Length), distance = Entropy.Symbol(match.Distance);
                 codes[0].Emit(bits, 256 + length);
                 bits.Put(match.Length - 1, Math.Max(0, length / 2 - 1));
@@ -211,12 +219,30 @@ internal static class AlphaEncoder
                 start = match.Start + match.Length;
             }
         }
-        for (; start < data.Length; start += MaximumLength)
+        Emit(data[start..], codes[0], bits, token);
+        return bits.Finish(token, (byte)(1 + 4 * filter));
+    }
+
+    private static void Count(ReadOnlySpan<byte> literals, Prefix code, CancellationToken token)
+    {
+        while (!literals.IsEmpty)
         {
             token.ThrowIfCancellationRequested();
-            foreach (byte value in data.Slice(start, Math.Min(MaximumLength, data.Length - start))) { codes[0].Emit(bits, value); }
+            var part = literals[..Math.Min(MaximumLength, literals.Length)];
+            foreach (byte value in part) { code.Counts[value]++; }
+            literals = literals[part.Length..];
         }
-        return bits.Finish(token, (byte)(1 + 4 * filter));
+    }
+
+    private static void Emit(ReadOnlySpan<byte> literals, Prefix code, Bits bits, CancellationToken token)
+    {
+        while (!literals.IsEmpty)
+        {
+            token.ThrowIfCancellationRequested();
+            var part = literals[..Math.Min(MaximumLength, literals.Length)];
+            foreach (byte value in part) { code.Emit(bits, value); }
+            literals = literals[part.Length..];
+        }
     }
 
     /// <summary>Eight bytes with the length first, so that no match gives zero.</summary>

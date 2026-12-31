@@ -621,6 +621,50 @@ public sealed class JpegTests
     }
 
     [TestMethod]
+    [DataRow("progressive444.jpg")]
+    [DataRow("420.jpg")]
+    public void Damage_before_the_end_marker_is_not_a_cut(string name)
+    {
+        var data = Fixture(name);
+        Assert.IsTrue(data.AsSpan().EndsWith<byte>([255, 217]));
+        bool Accepted(ReadOnlySpan<byte> file, bool allowed)
+        {
+            try
+            {
+                JpegDecoder.Decode(file, 0, 0, Limits(65536) with { AllowTruncatedJpeg = allowed }, default).Dispose();
+                return true;
+            }
+            catch (InvalidImageException)
+            {
+                return false;
+            }
+        }
+
+        int scans = 0;
+        for (int i = data.AsSpan().IndexOf<byte>([255, 218]); i < data.Length - 3; i++)
+        {
+            if (data[i] != 255 || data[i + 1] is 0 or 255 or (>= 208 and <= 215)) { continue; }
+            // The segment now claims to reach far past the end of the file.
+            data[i + 2] ^= 255;
+            Assert.IsFalse(Accepted(data, true), $"{i}");
+            Assert.AreEqual(scans > 0, Accepted(data.AsSpan(0, data.Length - 2), true), $"{i}");
+            data[i + 2] ^= 255;
+            scans += data[i + 1] == 218 ? 1 : 0;
+        }
+        Assert.IsGreaterThan(0, scans);
+
+        var random = new Random(91);
+        for (int i = 0; i < 2000; i++)
+        {
+            int position = random.Next(data.Length - 2);
+            byte saved = data[position];
+            data[position] ^= (byte)random.Next(1, 256);
+            Assert.AreEqual(Accepted(data, false), Accepted(data, true), $"{position}");
+            data[position] = saved;
+        }
+    }
+
+    [TestMethod]
     public void Fractional_sampling_rounds_up_after_scaling()
     {
         var data = Fixture("fractional.jpg");

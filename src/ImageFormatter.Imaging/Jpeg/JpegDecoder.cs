@@ -329,6 +329,8 @@ internal static partial class JpegDecoder
         public PlanarImage DecodeScans(int scale, DecodeLimits limits)
         {
             _size = 8 / scale;
+            // With its end marker in place a file was not cut off, so a segment that reaches past the end is damage.
+            bool closed = _data.EndsWith<byte>([255, 0xd9]);
             bool complete = false;
             int scans = 0;
             try
@@ -361,7 +363,7 @@ internal static partial class JpegDecoder
                         Scan(scan);
                     }
                 }
-                catch (InvalidImageException) when (_ended && limits.AllowTruncatedJpeg && (scans > 1 || _unit > 0))
+                catch (InvalidImageException) when (_ended && !closed && limits.AllowTruncatedJpeg && (scans > 1 || _unit > 0))
                 {
                     FillMissing();
                 }

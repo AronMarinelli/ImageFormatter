@@ -461,14 +461,14 @@ public sealed partial class ServerTests
         CollectionAssert.AreEqual(expected switch
         {
             "damaged" => ["/img/bad is damaged"],
-            "memory" => ["/img/x needs more than MaxWorkingBytes"],
+            "memory" => ["/img/x needs more working memory than MaxWorkingBytes or .NET allows"],
             _ => Array.Empty<string>()
         }, logged);
     }
 
     [TestMethod]
     [DataRow("/img/bad", "/img/bad is damaged")]
-    [DataRow("/img/x", "/img/x needs more than MaxWorkingBytes")]
+    [DataRow("/img/x", "/img/x needs more working memory than MaxWorkingBytes or .NET allows")]
     [DataRow("/img/x", "/img/x exceeds a limit, so the original is sent")]
     public async Task OriginalReplacesAFailedImageWhenAllowed(string path, string expected)
     {

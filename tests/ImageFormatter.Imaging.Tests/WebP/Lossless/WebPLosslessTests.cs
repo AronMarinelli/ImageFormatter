@@ -349,6 +349,46 @@ public sealed class WebPLosslessTests
     }
 
     [TestMethod]
+    public void ThoroughAlphaIsNeverLargerThanFast()
+    {
+        var random = new Random(12);
+        int value = 128;
+        using var walk = Alpha(700, 500, (_, _) => value = Math.Clamp(value + random.Next(-2, 3), 0, 255));
+        using var sparse = Alpha(700, 500, (_, _) => random.Next(12) switch { 0 => 90, 1 => 200, _ => 0 });
+        using var phrases = Alpha(700, 500, (x, y) => (((y * 700) + x) / 4 * 7919 % 13 * 19) + (x % 4 * random.Next(2)));
+        foreach (var alpha in new[] { walk, sparse, phrases })
+        {
+            int fast = AssertAlphaSurvives(alpha, WebPEffort.Fast).Length;
+            Assert.IsLessThanOrEqualTo(fast, AssertAlphaSurvives(alpha, WebPEffort.Thorough).Length);
+        }
+    }
+
+    [TestMethod]
+    public void DecodingBeyondTheBudgetIsNotCalledDamage()
+    {
+        using var image = new PlanarImage(200, 150, ColorModel.Rgb, [new(200, 150), new(200, 150), new(200, 150)]);
+        for (int y = 0; y < 150; y++)
+        {
+            for (int x = 0; x < 200; x++) { image.ColorPlanes[0].Row(y)[x] = (byte)((x / 7 + y / 5) % 8 * 30); }
+        }
+        byte[] encoded = Encode(image, true, WebPEffort.Fast);
+        int refused = 0;
+        for (long budget = 0; budget < 1_000_000; budget += 2_503)
+        {
+            try
+            {
+                WebPDecoder.Decode(encoded, new(long.MaxValue, budget, 1)).Dispose();
+            }
+            catch (InvalidImageException ex)
+            {
+                Assert.AreEqual(ImageProblem.Memory, ex.Problem, $"{budget}");
+                refused++;
+            }
+        }
+        Assert.IsInRange(50, 390, refused);
+    }
+
+    [TestMethod]
     public void AlphaBeyondItsBudgetIsNotCalledDamage()
     {
         using var alpha = new Plane(100, 100);

@@ -134,7 +134,8 @@ header.
   compares this with the filters below.
 - Otherwise use one of the four filters of RFC 9649 section 2.7.1.2. Compress a
   sample with each, eight bands of sixteen rows, and take the smallest. Thorough
-  compresses the whole plane with the best two. An estimate from the differences
+  compresses the whole plane with the best two, each with the search of Fast and
+  a deeper one, because longer matches do not always give a smaller file. An estimate from the differences
   between neighbours was faster but chose badly on soft shadows, up to 20% larger.
 - Store the plane as it is when nothing is smaller.
 
@@ -145,7 +146,7 @@ enters the parse. Each pixel earns one probe, or four, so that noise in a few
 levels cannot make the search slow. After 128 places without a match, search
 every second place, and so on up to every eighth.
 
-The working budget is 6 bytes per pixel plus 6 MiB: 1 for the filtered plane, at
+The working budget is 6 bytes per pixel plus at most 6 MiB: 1 for the filtered plane, at
 most 2 for matches because one takes eight bytes and covers four samples, 1 for
 the best result and 2 for the next while its pages are joined. The search table
 takes 4 MiB.

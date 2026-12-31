@@ -66,7 +66,7 @@ internal static partial class WebPDecoder
         private void Reserve(long amount)
         {
             available -= amount;
-            Require(available >= 0);
+            InvalidImageException.RequireMemory(available >= 0);
         }
 
         private sealed class Pixels(Plane plane, int width, int rowsPerBand)
