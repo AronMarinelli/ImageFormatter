@@ -204,7 +204,7 @@ public sealed class BlobTests
             ? new HttpResponseMessage((HttpStatusCode)status)
             : Picture(new MemoryStream([1]), 1));
         using var http = new HttpClient(transport);
-        var options = AzureBlobExtensions.Options();
+        var options = ImageFormatterAzureBlobExtensions.Options();
         options.Transport = new HttpClientTransport(http);
         var source = new BlobSource(new BlobContainerClient(Address, options));
         if (succeeds)
@@ -238,7 +238,7 @@ public sealed class BlobTests
     {
         using var transport = new SilentTransport();
         using var http = new HttpClient(transport);
-        var options = AzureBlobExtensions.Options();
+        var options = ImageFormatterAzureBlobExtensions.Options();
         Assert.AreEqual(TimeSpan.FromSeconds(3), options.Retry.NetworkTimeout);
         options.Retry.NetworkTimeout = TimeSpan.FromMilliseconds(100);
         options.Transport = new HttpClientTransport(http);

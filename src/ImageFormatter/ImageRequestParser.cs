@@ -36,6 +36,7 @@ internal sealed partial class ImageRequestParser
     public ImageRequestParser(ImageFormatterOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        options.PreferCode();
         _maxWidth = CheckLimit(options.MaxOutputWidth, nameof(options.MaxOutputWidth));
         _maxHeight = CheckLimit(options.MaxOutputHeight, nameof(options.MaxOutputHeight));
         _allowed = options.AllowedParameters;
@@ -45,20 +46,20 @@ internal sealed partial class ImageRequestParser
         }
         foreach (var (parameter, standard) in Standard)
         {
-            if (!options.Names.ContainsKey(parameter))
+            if (!options.ParameterNames.ContainsKey(parameter))
             {
                 _names.Add(Normalize(standard), parameter);
             }
         }
-        foreach (var (parameter, name) in options.Names)
+        foreach (var (parameter, name) in options.ParameterNames)
         {
-            string entry = $"Names[{parameter}]";
+            string entry = $"ParameterNames[{parameter}]";
             ImageFormatterOptions.ValidateParameter(parameter, entry);
             AddName(parameter, name, entry);
         }
-        foreach (var (alias, parameter) in options.Aliases)
+        foreach (var (alias, parameter) in options.ParameterAliases)
         {
-            string entry = $"Aliases[{alias}]";
+            string entry = $"ParameterAliases[{alias}]";
             ImageFormatterOptions.ValidateParameter(parameter, entry);
             AddName(parameter, alias, entry);
         }

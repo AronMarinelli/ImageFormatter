@@ -15,8 +15,8 @@ can contain
   "Defaults": { "Format": "WebP" },
   "Presets": { "small": { "Width": 320, "Quality": 80 } },
   "AllowedParameters": "Preset, Background",
-  "Aliases": { "bgcolor": "Background" },
-  "Names": { "Width": "size" }
+  "ParameterAliases": { "bgcolor": "Background" },
+  "ParameterNames": { "Width": "size" }
 }
 ```
 
@@ -26,8 +26,8 @@ Background. A JSON preset name cannot contain a colon because configuration
 uses it to separate sections. Code can supply such names directly.
 An empty object supplied for a preset property counts as an unset value.
 
-Each Aliases value and Names key identifies one ImageParameters flag.
-Configuration providers merge each dictionary by key. Names removes the old
+Each ParameterAliases value and ParameterNames key identifies one ImageParameters flag.
+Configuration providers merge each dictionary by key. ParameterNames removes the old
 query spelling before aliases are added. Aliases and replacement names must
 be ASCII. Parameter lookup folds ASCII case and removes hyphens. Signature
 handling belongs before TryParse (decision 0008) and has no permission flag.
@@ -46,9 +46,9 @@ Hosts that bind the options themselves must perform the same checks.
 - When supplied, `AllowedParameters` must be a single text value without
   children. Reject numeric values and numeric entries in a combination.
   The .NET binder accepts both `42` and `"Preset, 2"` as parameters.
-- `Aliases` and `Names` must be objects. Reject lists. Each entry must
+- `ParameterAliases` and `ParameterNames` must be objects. Reject lists. Each entry must
   contain a single text value without children.
-- Each key in `Names` must be a parameter name. Reject numeric keys.
+- Each key in `ParameterNames` must be a parameter name. Reject numeric keys.
 
 Then bind with `ErrorOnUnknownConfiguration` enabled. Default binding can
 drop misspelled alias targets. Even strict binding can silently retain an

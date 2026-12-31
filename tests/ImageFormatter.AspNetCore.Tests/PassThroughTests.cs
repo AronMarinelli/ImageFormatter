@@ -203,7 +203,7 @@ public sealed partial class ServerTests
 
     [TestMethod]
     [DataRow(UnsupportedFilePolicy.NotFound, HttpStatusCode.NotFound)]
-    [DataRow(UnsupportedFilePolicy.PassThrough, HttpStatusCode.Gone)]
+    [DataRow(UnsupportedFilePolicy.NextMiddleware, HttpStatusCode.Gone)]
     public async Task OtherExtensionsKeepFollowingTheirPolicy(UnsupportedFilePolicy policy, HttpStatusCode status)
     {
         var files = new Files();

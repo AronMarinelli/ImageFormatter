@@ -140,11 +140,11 @@ Every option can also be set in the section `ImageFormatter`. If both set the sa
 | `Presets` | Named sets of parameters | none |
 | `Defaults` | Values for parameters that neither the address nor the preset sets. An address without any parameter still returns the original | none |
 | `AllowedParameters` | Parameters that visitors may use. Others give a 403. `ImageParameters.Preset` makes a site that serves presets only | all |
-| `AddAlias`, `Aliases` | Extra names for parameters, for example `bgcolor` for `background` | none |
-| `ReplaceName`, `Names` | Another name in place of the standard one | none |
+| `AddAlias`, `ParameterAliases` | Extra names for parameters, for example `bgcolor` for `background` | none |
+| `ReplaceName`, `ParameterNames` | Another name in place of the standard one | none |
 | `Folders` | Prefixes and local folders | none |
 | `CacheControl` | The header `Cache-Control` for images | none |
-| `UnsupportedFiles` | `NotFound`, or `PassThrough` to the next middleware such as `UseStaticFiles`. For files that are not JPEG, PNG, GIF or WebP, with and without parameters | `NotFound` |
+| `UnsupportedFiles` | `NotFound`, or `NextMiddleware` to leave them to the rest of the application, such as `UseStaticFiles`. For files that are not JPEG, PNG, GIF or WebP, with and without parameters | `NotFound` |
 | `FailedImages` | For an image that is damaged, exceeds a limit or needs too much memory: `Error` gives a 422, `Original` sends the original unchanged. That can be a large file, holds its metadata, and with `ExceptBarePreset` needs no signature if the address has only a preset | `Error` |
 | `PassThroughTypes`, `PassThroughContentSecurityPolicy` | See [other files](#other-files) | none, a policy that blocks scripts |
 | `MissingImagePath` | Path of the image to show for a missing one, such as `/images/none.png` | none |
@@ -171,7 +171,6 @@ These protect the server against images and addresses that would take too much m
 | `MaxJpegScans` | 128 |
 | `MaxParallelReads`, for each source | 4 |
 | `MaxParallelResizes` | number of processors |
-| `MaxPendingCacheWrites`. Further results are served without storing them | 4 |
 
 Originals without parameters are streamed and have no limits. The same goes for [other files](#other-files).
 
@@ -187,6 +186,7 @@ Results are kept on local disk, so an image is made only once.
 | `MinFreeSpaceBytes` | Space to leave on the disk | 512 MiB |
 | `MinAge` | A younger file is not removed to make room | 1 minute |
 | `MaxAge` | An older result is made again | none |
+| `MaxPendingWrites` | Results that may wait to be written. Further ones are served without storing them. Null, or `"unlimited"` in a settings file, removes the limit | 4 |
 | `RetryDelay` | Pause after a problem with the disk. Images are served without the cache in the meantime | 30 seconds |
 
 The service `IImageCache` removes the results of one original, or everything:

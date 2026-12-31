@@ -120,7 +120,7 @@ start over.
 ## Files that are passed on
 
 PassThroughTypes maps an extension to a content type. UnsupportedFiles with
-PassThrough only delegates to the next middleware, which cannot reach a remote
+NextMiddleware only delegates to the next middleware, which cannot reach a remote
 source. The content decides first: a supported image under a listed extension
 is processed, because an extension can be wrong. The name decides only for
 unknown content. Compare the last extension without case. An extension with

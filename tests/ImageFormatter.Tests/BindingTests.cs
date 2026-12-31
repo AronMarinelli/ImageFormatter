@@ -92,10 +92,10 @@ public sealed class BindingTests
         foreach (var options in BindBoth(section))
         {
             Assert.AreEqual(ImageParameters.Preset | ImageParameters.Background, options.AllowedParameters);
-            Assert.AreEqual(ImageParameters.Background, options.Aliases["bgcolor"]);
-            Assert.AreEqual(ImageParameters.Width, options.Aliases["x"]);
-            Assert.AreEqual("size", options.Names[ImageParameters.Width]);
-            Assert.AreEqual("tall", options.Names[ImageParameters.Height]);
+            Assert.AreEqual(ImageParameters.Background, options.ParameterAliases["bgcolor"]);
+            Assert.AreEqual(ImageParameters.Width, options.ParameterAliases["x"]);
+            Assert.AreEqual("size", options.ParameterNames[ImageParameters.Width]);
+            Assert.AreEqual("tall", options.ParameterNames[ImageParameters.Height]);
             var parser = new ImageRequestParser(options);
             Assert.IsTrue(parser.TryParse([new("bgcolor", "red")], out _, out _));
             Assert.IsFalse(parser.TryParse([new("size", "1")], out _, out _));
@@ -116,7 +116,7 @@ public sealed class BindingTests
         foreach (var options in new[] { bound, section.Get<ImageFormatterOptions>()! })
         {
             Assert.AreEqual(ImageParameters.All, options.AllowedParameters);
-            Assert.IsEmpty(options.Aliases);
+            Assert.IsEmpty(options.ParameterAliases);
         }
         AssertBindingFails(section, true);
     }

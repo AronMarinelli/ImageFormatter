@@ -377,7 +377,7 @@ public sealed partial class ServerTests
         using var site = new Site();
         site.Put("a.jpg", Photo);
         const string json = """
-            {"ImageFormatter":{"CacheControl":"no-cache","MaxOutputWidth":50,"Folders":{"/DISK":"absent"},"Aliases":{"W":"Height"},"Names":{"Height":"h"}}}
+            {"ImageFormatter":{"CacheControl":"no-cache","MaxOutputWidth":50,"Folders":{"/DISK":"absent"},"ParameterAliases":{"W":"Height"},"ParameterNames":{"Height":"h"}}}
             """;
         using var host = Server(o =>
         {
@@ -404,7 +404,7 @@ public sealed partial class ServerTests
     public async Task CodeWinsFromAnotherSpellingInTheSettingsFile()
     {
         const string json = """
-            {"ImageFormatter":{"Aliases":{"big-w":"Height","H":"Width","other":"Fit"},"Names":{"Quality":"tall"}}}
+            {"ImageFormatter":{"ParameterAliases":{"big-w":"Height","H":"Width","other":"Fit"},"ParameterNames":{"Quality":"tall"}}}
             """;
         using var host = Server(o =>
         {
@@ -412,12 +412,21 @@ public sealed partial class ServerTests
             o.AddAlias(ImageParameters.Height, "Tall");
             o.ReplaceName(ImageParameters.Background, "h");
         }, json: json);
-        using var client = host.GetTestClient();
-        using var response = await client.GetAsync("/img/a?big-w=20&tall=10&h=fff&other=contain&format=png");
-        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-        var png = await response.Content.ReadAsByteArrayAsync();
-        Assert.AreEqual(20, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
-        Assert.AreEqual(10, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+        using var direct = Server(o =>
+        {
+            o.ParameterAliases["BigW"] = ImageParameters.Width;
+            o.ParameterAliases["Tall"] = ImageParameters.Height;
+            o.ParameterNames[ImageParameters.Background] = "h";
+        }, json: json);
+        foreach (var server in new[] { host, direct })
+        {
+            using var client = server.GetTestClient();
+            using var response = await client.GetAsync("/img/a?big-w=20&tall=10&h=fff&other=contain&format=png&quality=50");
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            var png = await response.Content.ReadAsByteArrayAsync();
+            Assert.AreEqual(20, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
+            Assert.AreEqual(10, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+        }
 
         Assert.Throws<Exception>(() => Server(o =>
         {

@@ -1,7 +1,7 @@
 namespace ImageFormatter;
 
 public enum SignatureMode { Off, ExceptBarePreset, Always }
-public enum UnsupportedFilePolicy { NotFound, PassThrough }
+public enum UnsupportedFilePolicy { NotFound, NextMiddleware }
 public enum FailedImagePolicy { Error, Original }
 
 public sealed class PlaceholderOptions

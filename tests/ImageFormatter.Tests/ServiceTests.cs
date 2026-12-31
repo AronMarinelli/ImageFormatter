@@ -572,7 +572,8 @@ public sealed class ServiceTests
         using var visitor = new CancellationTokenSource();
         var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var warning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var options = new ImageFormatterOptions { MaxParallelResizes = 1, MaxPendingCacheWrites = 1 };
+        var options = new ImageFormatterOptions { MaxParallelResizes = 1 };
+        options.Cache.MaxPendingWrites = 1;
         options.Cache.Folder = folder.FullName;
         options.Cache.MinFreeSpaceBytes = 0;
         var source = new Origin();

@@ -25,8 +25,6 @@ public sealed class ImageFormatterOptions
     public int? MaxParallelReads { get; set; } = 4;
     /// <summary>Concurrent resizes and placeholder drawings, initially the logical processor count. Additional jobs wait. Null disables the limit.</summary>
     public int? MaxParallelResizes { get; set; } = Environment.ProcessorCount;
-    /// <summary>Maximum results writing or waiting to write to disk, initially four. Excess results are served without storage.</summary>
-    public int MaxPendingCacheWrites { get; set; } = 4;
     /// <summary>Fast by default. Thorough makes slightly smaller files and takes longer.</summary>
     public EncodingEffort Effort { get; set; } = EncodingEffort.Fast;
     /// <summary>Imitate colours missing from a GIF palette with patterns. True by default.</summary>
@@ -39,7 +37,7 @@ public sealed class ImageFormatterOptions
     /// <summary>Cache-Control for successful pictures and 304 responses. Null (the default) omits it.</summary>
     public string? CacheControl { get; set; }
     /// <summary>Files that are not JPEG, PNG, GIF or WebP give 404 by default, also without parameters.
-    /// PassThrough delegates to the next middleware.</summary>
+    /// NextMiddleware leaves them to the rest of the application, such as UseStaticFiles.</summary>
     public UnsupportedFilePolicy UnsupportedFiles { get; set; }
     /// <summary>Images that are damaged, exceed a limit or need more than MaxWorkingBytes give 422 by default. Original sends the
     /// original unchanged instead, whatever its size, with its metadata and with no-cache next to a no-store or private of CacheControl.</summary>
@@ -82,10 +80,10 @@ public sealed class ImageFormatterOptions
     public ImageParameters AllowedParameters { get; set; } = ImageParameters.All;
 
     /// <summary>Initially empty. Additional ASCII query names mapped to individual parameters.</summary>
-    public IDictionary<string, ImageParameters> Aliases { get; } = new Dictionary<string, ImageParameters>(StringComparer.OrdinalIgnoreCase);
+    public IDictionary<string, ImageParameters> ParameterAliases { get; } = new Dictionary<string, ImageParameters>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Initially empty. Individual parameters mapped to replacement ASCII query names.</summary>
-    public IDictionary<ImageParameters, string> Names { get; } = new Dictionary<ImageParameters, string>();
+    public IDictionary<ImageParameters, string> ParameterNames { get; } = new Dictionary<ImageParameters, string>();
 
     /// <summary>Replaces an equal alias, such as one from a settings file.</summary>
     /// <exception cref="ArgumentException">The parameter is not a single known flag.</exception>
@@ -94,8 +92,7 @@ public sealed class ImageFormatterOptions
     {
         ValidateParameter(parameter, nameof(parameter));
         ArgumentNullException.ThrowIfNull(alias);
-        GiveWay(alias);
-        Aliases[alias] = parameter;
+        ParameterAliases[alias] = parameter;
     }
 
     /// <summary>Overrides an earlier replacement, such as one from a settings file.</summary>
@@ -105,32 +102,33 @@ public sealed class ImageFormatterOptions
     {
         ValidateParameter(parameter, nameof(parameter));
         ArgumentNullException.ThrowIfNull(name);
-        GiveWay(name);
-        Names[parameter] = name;
+        ParameterNames[parameter] = name;
     }
 
-    private readonly HashSet<string> _fromSettings = [];
+    private Dictionary<string, ImageParameters> _aliasesOfSettings = [];
+    private Dictionary<ImageParameters, string> _namesOfSettings = [];
 
-    /// <summary>What is present now comes from the settings file, so code that uses the same name wins. A name that the code itself
-    /// uses twice stays an error.</summary>
+    /// <summary>What is present now comes from the settings file.</summary>
     internal void EndSettings()
     {
-        _fromSettings.UnionWith(Aliases.Keys.Concat(Names.Values).Select(ImageRequestParser.Normalize));
+        _aliasesOfSettings = new(ParameterAliases);
+        _namesOfSettings = new(ParameterNames);
     }
 
-    private void GiveWay(string name)
+    /// <summary>Removes aliases and names of the settings file that the code uses for something else. A name that the code itself uses
+    /// twice stays, and is an error.</summary>
+    internal void PreferCode()
     {
-        name = ImageRequestParser.Normalize(name);
-        if (_fromSettings.Remove(name))
+        var aliases = ParameterAliases.ToLookup(entry => _aliasesOfSettings.TryGetValue(entry.Key, out var before) && before == entry.Value);
+        var names = ParameterNames.ToLookup(entry => _namesOfSettings.TryGetValue(entry.Key, out string? before) && before == entry.Value);
+        HashSet<string> code = [.. aliases[false].Select(entry => entry.Key).Concat(names[false].Select(entry => entry.Value)).Select(ImageRequestParser.Normalize)];
+        foreach (var (alias, _) in aliases[true].Where(entry => code.Contains(ImageRequestParser.Normalize(entry.Key))))
         {
-            foreach (var alias in Aliases.Keys.Where(alias => ImageRequestParser.Normalize(alias) == name).ToArray())
-            {
-                Aliases.Remove(alias);
-            }
-            foreach (var (parameter, _) in Names.Where(entry => ImageRequestParser.Normalize(entry.Value) == name).ToArray())
-            {
-                Names.Remove(parameter);
-            }
+            ParameterAliases.Remove(alias);
+        }
+        foreach (var (parameter, _) in names[true].Where(entry => code.Contains(ImageRequestParser.Normalize(entry.Value))))
+        {
+            ParameterNames.Remove(parameter);
         }
     }
 

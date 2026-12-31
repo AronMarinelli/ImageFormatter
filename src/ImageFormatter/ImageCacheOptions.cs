@@ -15,6 +15,8 @@ public sealed class ImageCacheOptions
     public TimeSpan MinAge { get; set; } = TimeSpan.FromMinutes(1);
     /// <summary>Positive lifetime from creation, at least MinAge. Null (the default) disables expiry.</summary>
     public TimeSpan? MaxAge { get; set; }
+    /// <summary>Maximum results writing or waiting to write, initially four. Excess results are served without storage. Null disables the limit.</summary>
+    public int? MaxPendingWrites { get; set; } = 4;
     /// <summary>Pause after a storage failure, initially 30 seconds. Zero retries on the next request.</summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(30);
 

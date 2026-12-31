@@ -4,7 +4,7 @@ using ImageFormatter.AspNetCore;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
-public static class AzureBlobExtensions
+public static class ImageFormatterAzureBlobExtensions
 {
     /// <remarks>
     /// Up to three attempts about 200 ms apart, each with a three-second network timeout.

@@ -56,7 +56,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     private readonly Lock _sync = new();
     private readonly Dictionary<IImageSource, SemaphoreSlim> _reads = new(ReferenceEqualityComparer.Instance);
     private readonly SemaphoreSlim _slots = new(options.MaxParallelResizes ?? int.MaxValue);
-    private readonly SemaphoreSlim _writes = new(options.MaxPendingCacheWrites);
+    private readonly SemaphoreSlim _writes = new(options.Cache.MaxPendingWrites ?? int.MaxValue);
     private readonly CountdownEvent _running = new(1);
     private readonly Dictionary<string, Refusal> _refusals = [];
     private long? _lastWarning;

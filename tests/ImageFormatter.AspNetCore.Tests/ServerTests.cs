@@ -107,6 +107,7 @@ public sealed partial class ServerTests
     [DataRow("MaxParallelResizes", "\"unlimited\"")]
     [DataRow("MaxOutputWidth", "\"unlimited\"")]
     [DataRow("MaxOutputHeight", "\"unlimited\"")]
+    [DataRow("Cache", "{\"MaxPendingWrites\":\"unlimited\"}")]
     public void UnlimitedDisablesLimit(string name, string value)
     {
         using var server = Server(json: "{\"ImageFormatter\":{\"" + name + "\":" + value + "}}");
@@ -123,6 +124,7 @@ public sealed partial class ServerTests
             "MaxParallelReads" => options.MaxParallelReads,
             "MaxParallelResizes" => options.MaxParallelResizes,
             "MaxOutputWidth" => options.MaxOutputWidth,
+            "Cache" => options.Cache.MaxPendingWrites,
             _ => options.MaxOutputHeight
         };
         Assert.IsNull(limit);
@@ -362,13 +364,14 @@ public sealed partial class ServerTests
     [TestMethod]
     [DataRow("\"AllowedParameters\":\"Preset, 2\"")]
     [DataRow("\"AllowedParameters\":null")]
-    [DataRow("\"Aliases\":[\"Width\"]")]
-    [DataRow("\"Aliases\":{\"w\":\"Wrong\"}")]
-    [DataRow("\"Names\":{\"42\":\"size\"}")]
-    [DataRow("\"Names\":{\"Width\":\"height\"}")]
+    [DataRow("\"ParameterAliases\":[\"Width\"]")]
+    [DataRow("\"ParameterAliases\":{\"w\":\"Wrong\"}")]
+    [DataRow("\"ParameterNames\":{\"42\":\"size\"}")]
+    [DataRow("\"ParameterNames\":{\"Width\":\"height\"}")]
     [DataRow("\"MaxParallelReads\":0")]
     [DataRow("\"MaxParallelResizes\":0")]
-    [DataRow("\"MaxPendingCacheWrites\":0")]
+    [DataRow("\"Cache\":{\"MaxPendingWrites\":0}")]
+    [DataRow("\"UnsupportedFiles\":\"PassThrough\"")]
     [DataRow("\"MaxJpegScans\":0")]
     [DataRow("\"MaxWorkingBytes\":0")]
     [DataRow("\"MaxAnimationFrames\":0")]
@@ -412,7 +415,7 @@ public sealed partial class ServerTests
     [DataRow("\"PassThroughContentSecurityPolicy\":\"style-src 'none'; scrpt-src 'none'\"")]
     [DataRow("\"PassThroughContentSecurityPolicy\":\"style-src 'none', scrpt-src 'none'\"")]
     [DataRow("\"MaxOutputWidth\":0")]
-    [DataRow("\"Aliases\":{\"width\":\"Height\"}")]
+    [DataRow("\"ParameterAliases\":{\"width\":\"Height\"}")]
     [DataRow("\"Unknown\":true")]
     public void Startup(string property)
     {
@@ -435,8 +438,8 @@ public sealed partial class ServerTests
         using var server = Server(o => o.MaxSourceBytes = null, json: """
             {"ImageFormatter":{
               "MaxSourceBytes":1, "MaxSourcePixels":"unlimited", "MaxParallelResizes":1,
-              "CacheControl":"private", "UnsupportedFiles":"PassThrough",
-              "Aliases":{"bg":"Background"}, "Names":{"Width":"size"},
+              "CacheControl":"private", "UnsupportedFiles":"NextMiddleware",
+              "ParameterAliases":{"bg":"Background"}, "ParameterNames":{"Width":"size"},
               "Defaults":{"Format":"WebP"}, "AllowedParameters":"Width, Background",
               "Placeholder":{"Enabled":true,"Width":32,"Height":48,"Background":"red","Text":"Absent","TextColor":"black"}
             }}

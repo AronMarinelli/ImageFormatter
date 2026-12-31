@@ -71,7 +71,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 | Reads in parallel, for each source, so that one that hangs does not delay the others | 4 |
 | Disk cache: on or off, folder, maximum size, free space to leave, minimum age before deletion and maximum age; see below | on, in the temporary folder of the system, 1 GB, 512 MB, 1 minute, none |
 | `Cache-Control` | none |
-| Unsupported files: 404 or pass through | 404 |
+| Unsupported files: 404, or leave them to the next middleware | 404 |
 | Images that cannot be processed because of damage, a limit or working memory: 422, or the original unchanged | 422 |
 | Extensions of unsupported files to serve unchanged, each with its content type, and the `Content-Security-Policy` for them; see below | none, a policy that blocks scripts |
 | Image for a missing file: none, the built-in placeholder, or an address of the host | none |
@@ -128,7 +128,7 @@ Decision 0009 explains the choice of names.
 
 - A name with a hyphen is also accepted without it: `max-width` and `maxwidth`, `jpeg-quality` and `jpegquality`. This applies to aliases too.
 - The setup has a method that adds an alias, such as `bgcolor` for `background`, so that addresses made for another server keep working. It has another that replaces a name, for a host that already uses that name for something else.
-- In code: `options.AddAlias(ImageParameters.Background, "bgcolor")` and `options.ReplaceName(ImageParameters.Width, "size")`. In a settings file: `"Aliases": { "bgcolor": "Background" }` and `"Names": { "Width": "size" }`.
+- In code: `options.AddAlias(ImageParameters.Background, "bgcolor")` and `options.ReplaceName(ImageParameters.Width, "size")`. In a settings file: `"ParameterAliases": { "bgcolor": "Background" }` and `"ParameterNames": { "Width": "size" }`.
 - An alias stands for the name and not for the value.
 - If code and the settings file use the same name for different parameters, the code wins. Case and hyphens make no difference to that.
 - All names of a parameter are the same in every respect: the same permission, the same cached result. An address that contains two of them is a 400.

@@ -38,8 +38,8 @@ internal sealed partial class Settings : IDisposable
         var control = options.CacheControl == null ? new() : CacheControlHeaderValue.Parse(options.CacheControl);
         FailedCacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = control.NoStore, Private = control.Private }.ToString();
         Parser = new(options);
-        _presetNames.Add(ImageRequestParser.Normalize(options.Names.TryGetValue(ImageParameters.Preset, out var preset) ? preset : "preset"));
-        foreach (var (alias, parameter) in options.Aliases)
+        _presetNames.Add(ImageRequestParser.Normalize(options.ParameterNames.TryGetValue(ImageParameters.Preset, out var preset) ? preset : "preset"));
+        foreach (var (alias, parameter) in options.ParameterAliases)
         {
             if (parameter == ImageParameters.Preset)
             {
@@ -219,8 +219,8 @@ internal sealed partial class Settings : IDisposable
         Require(o.MaxProfileBytes is not <= 0, nameof(o.MaxProfileBytes), positive);
         Require(Enum.IsDefined(o.Effort), nameof(o.Effort), "use Fast or Thorough");
         Require(o.GifAlphaThreshold > 0, nameof(o.GifAlphaThreshold), "use a value from 1 to 255");
-        Require(o.MaxPendingCacheWrites > 0, nameof(o.MaxPendingCacheWrites), "use a positive count");
-        Require(Enum.IsDefined(o.UnsupportedFiles), nameof(o.UnsupportedFiles), "use NotFound or PassThrough");
+        Require(o.Cache.MaxPendingWrites is not <= 0, "Cache.MaxPendingWrites", positive);
+        Require(Enum.IsDefined(o.UnsupportedFiles), nameof(o.UnsupportedFiles), "use NotFound or NextMiddleware");
         Require(Enum.IsDefined(o.FailedImages), nameof(o.FailedImages), "use Error or Original");
         foreach (var (name, type) in o.PassThroughTypes)
         {

@@ -94,7 +94,7 @@ public sealed partial class ServerTests
     public async Task WildcardAndDelegatedResponses()
     {
         var source = new Source();
-        using var host = Server(o => o.UnsupportedFiles = UnsupportedFilePolicy.PassThrough, source);
+        using var host = Server(o => o.UnsupportedFiles = UnsupportedFilePolicy.NextMiddleware, source);
         using var client = host.GetTestClient();
         client.DefaultRequestHeaders.IfNoneMatch.Add(System.Net.Http.Headers.EntityTagHeaderValue.Any);
         using var image = await client.GetAsync("/img/photo");
@@ -153,16 +153,16 @@ public sealed partial class ServerTests
             {"ImageFormatter":{
               "MaxSourceBytes":12345678,"MaxSourcePixels":123456,"MaxWorkingBytes":9876543,
               "MaxJpegScans":42,"MaxAnimationFrames":70,"MaxAnimationPixels":7654321,"MaxProfileBytes":54321,
-              "Effort":"Thorough","GifDithering":false,"GifAlphaThreshold":77,"AllowTruncatedJpeg":true,"MaxPendingCacheWrites":3,"MaxParallelReads":5,"MaxParallelResizes":7,
+              "Effort":"Thorough","GifDithering":false,"GifAlphaThreshold":77,"AllowTruncatedJpeg":true,"MaxParallelReads":5,"MaxParallelResizes":7,
               "MaxOutputWidth":801,"MaxOutputHeight":601,"CacheControl":"private",
-              "UnsupportedFiles":"PassThrough","FailedImages":"Original","MissingImagePath":"/img/fallback",
+              "UnsupportedFiles":"NextMiddleware","FailedImages":"Original","MissingImagePath":"/img/fallback",
               "Placeholder":{"Enabled":true,"Text":"Missing","Background":"transparent","TextColor":"red","Width":321,"Height":234},
               "Signatures":"Always","SigningKeys":["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],
               "PassThroughTypes":{".svg":"image/svg+xml"},"PassThroughContentSecurityPolicy":"sandbox",
-              "Folders":{"/disk":"."},"Names":{"Width":"size"},"Aliases":{"bg":"Background"},
+              "Folders":{"/disk":"."},"ParameterNames":{"Width":"size"},"ParameterAliases":{"bg":"Background"},
               "AllowedParameters":"Preset, Background",
               "Cache":{"Enabled":false,"Folder":"cache","MaxSizeBytes":5000000,"MinFreeSpaceBytes":17,
-                       "MinAge":"00:00:20","MaxAge":"00:10:00","RetryDelay":"00:00:02"},
+                       "MinAge":"00:00:20","MaxAge":"00:10:00","RetryDelay":"00:00:02","MaxPendingWrites":3},
               "Presets":{"card":{"Width":35,"Height":40}},
               "Defaults":{"Width":19,"Height":20,"MaxWidth":101,"MaxHeight":102,"Fit":"Inside","Enlarge":true,
                           "Background":"blue","Format":"WebP","JpegQuality":80,"WebPQuality":83,"Quality":77,"Lossless":true}
@@ -181,13 +181,13 @@ public sealed partial class ServerTests
             o.GifDithering = false;
             o.GifAlphaThreshold = 77;
             o.AllowTruncatedJpeg = true;
-            o.MaxPendingCacheWrites = 3;
+            o.Cache.MaxPendingWrites = 3;
             o.MaxParallelReads = 5;
             o.MaxParallelResizes = 7;
             o.MaxOutputWidth = 801;
             o.MaxOutputHeight = 601;
             o.CacheControl = "private";
-            o.UnsupportedFiles = UnsupportedFilePolicy.PassThrough;
+            o.UnsupportedFiles = UnsupportedFilePolicy.NextMiddleware;
             o.FailedImages = FailedImagePolicy.Original;
             o.PassThroughTypes[".svg"] = "image/svg+xml";
             o.PassThroughContentSecurityPolicy = "sandbox";
@@ -201,8 +201,8 @@ public sealed partial class ServerTests
             o.Signatures = SignatureMode.Always;
             o.SigningKeys = [Key];
             o.Folders["/disk"] = ".";
-            o.Names[ImageParameters.Width] = "size";
-            o.Aliases["bg"] = ImageParameters.Background;
+            o.ParameterNames[ImageParameters.Width] = "size";
+            o.ParameterAliases["bg"] = ImageParameters.Background;
             o.AllowedParameters = ImageParameters.Preset | ImageParameters.Background;
             o.Cache.Enabled = false;
             o.Cache.Folder = "cache";

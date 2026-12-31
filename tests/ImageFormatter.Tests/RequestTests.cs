@@ -29,8 +29,8 @@ public sealed class RequestTests
               "Presets": { "Small": { "width": 80, "JpegQuality": 42, "background": "red" } },
               "Defaults": { "format": "webp", "lossless": true },
               "AllowedParameters": "Preset, Background, Quality, WebPQuality",
-              "Aliases": {"bg-color":"Background"},
-              "Names": {"Preset":"size"},
+              "ParameterAliases": {"bg-color":"Background"},
+              "ParameterNames": {"Preset":"size"},
               "MaxOutputWidth": null
             }
             """));
@@ -183,8 +183,8 @@ public sealed class RequestTests
         ImageFormatterOptions options = new();
         Assert.ThrowsExactly<ArgumentException>(() => options.AddAlias(parameter, "w"));
         Assert.ThrowsExactly<ArgumentException>(() => options.ReplaceName(parameter, "w"));
-        Assert.IsEmpty(options.Aliases);
-        Assert.IsEmpty(options.Names);
+        Assert.IsEmpty(options.ParameterAliases);
+        Assert.IsEmpty(options.ParameterNames);
     }
 
     [TestMethod]
@@ -213,9 +213,9 @@ public sealed class RequestTests
         ImageFormatterOptions options = new();
         options.ReplaceName(parameter, spelling);
         var error = Assert.ThrowsExactly<ArgumentException>(() => new ImageRequestParser(options));
-        StringAssert.Contains(error.Message, $"Names[{parameter}]");
+        StringAssert.Contains(error.Message, $"ParameterNames[{parameter}]");
         StringAssert.Contains(error.Message, spelling);
-        Assert.IsFalse(error.Message.Contains($"Names[{unchanged}]", StringComparison.Ordinal));
+        Assert.IsFalse(error.Message.Contains($"ParameterNames[{unchanged}]", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -228,11 +228,11 @@ public sealed class RequestTests
         Check(o => o.ReplaceName(ImageParameters.Width, "signature"), "signature");
         Check(o => o.ReplaceName(ImageParameters.Width, ""), "width");
         Check(o => o.AllowedParameters = (ImageParameters)8192, "AllowedParameters");
-        Check(o => o.Aliases["w"] = ImageParameters.None, "Aliases[w]");
-        Check(o => o.Aliases["w"] = ImageParameters.Width | ImageParameters.Height, "Aliases[w]");
-        Check(o => o.Names[ImageParameters.None] = "w", "Names[None]");
-        Check(o => o.Names[ImageParameters.Width | ImageParameters.Height] = "w", "Width, Height");
-        Check(o => o.Names[ImageParameters.Width] = "tamaño", "tamaño");
+        Check(o => o.ParameterAliases["w"] = ImageParameters.None, "ParameterAliases[w]");
+        Check(o => o.ParameterAliases["w"] = ImageParameters.Width | ImageParameters.Height, "ParameterAliases[w]");
+        Check(o => o.ParameterNames[ImageParameters.None] = "w", "ParameterNames[None]");
+        Check(o => o.ParameterNames[ImageParameters.Width | ImageParameters.Height] = "w", "Width, Height");
+        Check(o => o.ParameterNames[ImageParameters.Width] = "tamaño", "tamaño");
         Check(o => o.AddAlias(ImageParameters.Height, "höhe"), "höhe");
         Check(o => { o.AddAlias(ImageParameters.Width, "a-b"); o.AddAlias(ImageParameters.Height, "AB"); }, "AB");
         Check(o => o.Defaults.Fit = (ImageFit)0, "fit");
@@ -246,7 +246,7 @@ public sealed class RequestTests
         Check(o => o.Defaults.MaxWidth = 0, "max-width");
         Check(o => o.Defaults.JpegQuality = -1, "jpeg-quality");
         Check(o => o.Defaults.WebPQuality = 101, "webp-quality");
-        Check(o => o.AddAlias(ImageParameters.Width, ""), "Aliases[]");
+        Check(o => o.AddAlias(ImageParameters.Width, ""), "ParameterAliases[]");
         Check(o => o.ReplaceName(ImageParameters.Width, "height"), "width");
         Check(o => o.ReplaceName(ImageParameters.Width, "height"), "height");
         Check(o => o.Presets["empty"] = new(), "Presets:empty");

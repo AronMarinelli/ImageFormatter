@@ -39,13 +39,13 @@ public sealed partial class ServerTests
     [DataRow("ImageFormatter:MaxSourceBytes", "null")]
     [DataRow("ImageFormatter:Cache:Enabled", "{\"Typo\":3}")]
     [DataRow("ImageFormatter:Cache:Typo", "3")]
-    [DataRow("ImageFormatter:Aliases:w", "{\"x\":3}")]
-    [DataRow("ImageFormatter:Aliases:w", "\"Width,Height\"")]
+    [DataRow("ImageFormatter:ParameterAliases:w", "{\"x\":3}")]
+    [DataRow("ImageFormatter:ParameterAliases:w", "\"Width,Height\"")]
     [DataRow("ImageFormatter:SigningKeys:0", "{\"x\":3}")]
     [DataRow("ImageFormatter:Placeholder:Text", "[]")]
-    [DataRow("ImageFormatter:Names:Width", "\" \"")]
+    [DataRow("ImageFormatter:ParameterNames:Width", "\" \"")]
     [DataRow("ImageFormatter:Presets", "[{\"Width\":3}]")]
-    [DataRow("ImageFormatter:Aliases", "[\"Width\"]")]
+    [DataRow("ImageFormatter:ParameterAliases", "[\"Width\"]")]
     public void MalformedSettingNamesFullPath(string path, string value)
     {
         foreach (var segment in path.Split(':').Reverse())
@@ -128,7 +128,7 @@ public sealed partial class ServerTests
     public async Task NamesMayConsistOfDigits()
     {
         using var server = Server(json: """
-            {"ImageFormatter":{"Presets":{"100":{"Width":24,"Format":"WebP"}},"Aliases":{"200":"Preset"}}}
+            {"ImageFormatter":{"Presets":{"100":{"Width":24,"Format":"WebP"}},"ParameterAliases":{"200":"Preset"}}}
             """);
         using var client = server.GetTestClient();
         using var response = await client.GetAsync("/img/photo?200=100");

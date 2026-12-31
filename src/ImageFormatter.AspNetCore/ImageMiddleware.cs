@@ -142,7 +142,7 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                 response.StatusCode = 404;
                 break;
             case Failure.Unsupported:
-                if (options.UnsupportedFiles == UnsupportedFilePolicy.PassThrough)
+                if (options.UnsupportedFiles == UnsupportedFilePolicy.NextMiddleware)
                 {
                     await next(context).ConfigureAwait(false);
                     return;
