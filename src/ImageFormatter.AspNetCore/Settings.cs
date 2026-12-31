@@ -183,6 +183,8 @@ internal sealed partial class Settings : IDisposable
         }
     }
 
+    private static bool IsHeader(string value) => Ascii.IsValid(value) && !value.Any(char.IsControl);
+
     private static void Validate(ImageFormatterOptions o)
     {
         const string positive = "use a positive value, or null in code and \"unlimited\" in a settings file";
@@ -199,8 +201,21 @@ internal sealed partial class Settings : IDisposable
         Require(o.GifAlphaThreshold > 0, nameof(o.GifAlphaThreshold), "use a value from 1 to 255");
         Require(o.MaxPendingCacheWrites > 0, nameof(o.MaxPendingCacheWrites), "use a positive count");
         Require(Enum.IsDefined(o.UnsupportedFiles), nameof(o.UnsupportedFiles), "use NotFound or PassThrough");
+        foreach (var (name, type) in o.PassThroughTypes)
+        {
+            string extension = name.StartsWith('.') ? name : "." + name;
+            Require(extension.Length != 1 && Path.GetExtension("a" + extension) == extension && FolderImageSource.ValidSegment("a" + extension) &&
+                type != null && IsHeader(type) && !type.Contains('*') && MediaTypeHeaderValue.TryParse(type, out _),
+                nameof(o.PassThroughTypes), $"correct '{name}'. An entry has the form \".svg\": \"image/svg+xml\"");
+            Require(name == extension || !o.PassThroughTypes.ContainsKey(extension), nameof(o.PassThroughTypes),
+                $"list '{name}' only once, with or without the period");
+        }
+        // A browser ignores a policy of one unknown word, such as "none" or "off", without a warning.
+        Require(o.PassThroughContentSecurityPolicy is not { } policy || (IsHeader(policy) && policy.Split(';', StringSplitOptions.TrimEntries)
+            .Any(directive => directive.Contains(' ') || directive.Equals("sandbox", StringComparison.OrdinalIgnoreCase))),
+            nameof(o.PassThroughContentSecurityPolicy), "use a valid Content-Security-Policy, or null in code and \"none\" in a settings file");
         Require(Enum.IsDefined(o.Signatures), nameof(o.Signatures), "use Off, ExceptBarePreset or Always");
-        Require(o.CacheControl == null || (!o.CacheControl.Any(char.IsControl) && Ascii.IsValid(o.CacheControl)
+        Require(o.CacheControl == null || (IsHeader(o.CacheControl)
             && CacheControlHeaderValue.TryParse(o.CacheControl, out _)), nameof(o.CacheControl), "use a valid Cache-Control value");
         Require(o.MissingImagePath == null || ValidPath(o.MissingImagePath), nameof(o.MissingImagePath), "use a rooted local path without a query");
         var p = o.Placeholder;

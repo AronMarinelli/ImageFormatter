@@ -26,7 +26,7 @@ An animated GIF stays animated when the output is GIF. For any other output, and
 | Signature that is missing or wrong where one is required | 403 |
 | Missing image | A redirect to the configured image, or else the next middleware, which ends in a 404 if the host does nothing |
 | Damaged image, or one that exceeds a limit or the working memory | 422 with a short message that says which of these it is, never a 500 |
-| Unsupported file | 404 by default; the host can choose pass-through |
+| Unsupported file | 404 by default; the host can choose the next middleware, or list extensions that are served unchanged; see below |
 
 Parameter names and path prefixes are not case-sensitive. Unknown parameters are ignored.
 
@@ -72,6 +72,7 @@ The library contains no presets, colours, sizes or limits of its own choosing th
 | Disk cache: on or off, folder, maximum size, free space to leave, minimum age before deletion and maximum age; see below | on, in the temporary folder of the system, 1 GB, 512 MB, 1 minute, none |
 | `Cache-Control` | none |
 | Unsupported files: 404 or pass through | 404 |
+| Extensions of unsupported files to serve unchanged, each with its content type, and the `Content-Security-Policy` for them; see below | none, a policy that blocks scripts |
 | Image for a missing file: none, the built-in placeholder, or an address of the host | none |
 | Placeholder: text, text colour and background colour | "Image Not Found", in neutral greys |
 | Signed addresses: off, required for everything except a bare preset, or required always | off |
@@ -104,6 +105,20 @@ app.UseImageFormatter();
 - Local disk is a source of the core and works without any extension. `AddSource` takes a source that the host has written.
 - Azure Blob Storage comes from its own package and accepts a connection string, a SAS, or a `TokenCredential` such as a managed identity.
 - `UseImageFormatter` comes before `UseStaticFiles`. Otherwise a folder that both serve gives the original and ignores the parameters.
+
+## Files that are served unchanged
+
+A host can list extensions with a content type, such as `.svg` with `image/svg+xml`, for files that the library does not process.
+
+- It applies to a file with a listed extension whose content is not JPEG, PNG, GIF or WebP. A supported image with a listed extension is processed as usual, and any other file follows the choice for unsupported files.
+- The original is streamed from its source, with and without parameters. A preset has no effect on it.
+- The content type comes from the list and never from the source.
+- It has the same `ETag`, 304, `HEAD`, `Content-Length` and `Cache-Control` as an untouched original. The limit on source bytes does not apply, and it is not stored in the disk cache.
+- An invalid parameter, a parameter that is not allowed and a missing signature are refused before the source is asked.
+- It gets a `Content-Security-Policy` that blocks scripts, because a browser runs the scripts in an SVG that someone opens. The host can change or omit it. Processed images do not get one.
+- An extension or content type in the wrong form is an error at start, and so is a policy that a browser would ignore. The period of an extension is optional.
+- A signature is required where it is for an image. An address with only a preset is exempt if the host exempts bare presets, although it gives the original.
+- The content is recognised from the first bytes. An unsupported file is never read into memory as a whole, whether it is listed or not.
 
 ## Parameter names
 
@@ -181,7 +196,7 @@ On Azure App Service, the temporary folder is local to the instance and is empti
 - Apply EXIF orientation, then drop metadata. This includes a request whose size and format the original already has: only an original without metadata, colour profile or second picture is passed on unchanged. Such an original is not decoded, so damage in its picture data goes unnoticed.
 - Convert to sRGB. A faulty profile is ignored, not an error.
 - The limit on source pixels applies to each frame. An animation that stays animated has a second limit for all frames together.
-- SVG counts as an unsupported file and is never processed. It can contain scripts, which is why passing it through is a choice of the host.
+- SVG counts as an unsupported file and is never processed. It can contain scripts, which is why serving it, always unchanged, is a choice of the host.
 
 ## Performance
 

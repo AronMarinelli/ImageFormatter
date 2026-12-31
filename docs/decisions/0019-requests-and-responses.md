@@ -73,7 +73,9 @@ response until the source has ended exactly there. A client and every cache on
 the way then see an incomplete transfer when the source was longer or shorter,
 and never a complete picture with missing data.
 
-For processing, allocate a known-length input once after checking its size.
+For processing, read the same first bytes and stop there when the format is
+unknown. An unsupported file above the source limit is then a 404 and not a
+422, with and without parameters. Allocate a known-length input once after checking its size.
 An unknown-length input at the exact byte ceiling cannot be distinguished from
 an overrun without reading one byte too far. Refuse it. A known length can
 equal the limit. Bad headers during processing and source limits produce 422,
@@ -88,6 +90,45 @@ abort the transfer because headers and status can no longer be changed.
 Names of presets and aliases may consist of digits. Configuration providers
 store an array as an object with the names 0, 1, 2 and so on, so exactly that
 sequence is refused where named entries belong.
+
+## Files that are passed on
+
+PassThroughTypes maps an extension to a content type. UnsupportedFiles with
+PassThrough only delegates to the next middleware, which cannot reach a remote
+source. The content decides first: a supported image under a listed extension
+is processed, because an extension can be wrong. The name decides only for
+unknown content. Compare the last extension without case. An extension with
+two dots can never match, so refuse it at start. Accept an extension without
+its dot, because some hosts do not allow a dot in the name of a setting.
+
+- Take the content type from the list. A source can carry any type that somebody
+  gave the file when uploading it.
+- Such a request opens the source before joining a job. A stream has one reader
+  and cannot be shared, and the common case then costs one open. Like a bare
+  original it uses no read or resize slot, because it holds one small buffer
+  however slowly the visitor receives.
+- When the content is a supported image after all, close it and share a job as
+  usual, at the price of one more open for each visitor who arrives before the
+  result is stored. Look in the disk cache first, so that later visitors do not
+  depend on the source.
+- A bare preset needs no signature with ExceptBarePreset, also for these files.
+  Signatures limit how many results visitors can have made, and here nothing is
+  made. A host that wants a signature for every original uses Always.
+- The ETag of an original depends on the original, its time and its length, and
+  not on the request. It includes the listed type, because a browser with a copy
+  would otherwise keep the former type after a change.
+- Send the Content-Security-Policy with a 304 too. A browser then replaces the
+  policy of its copy. It overrides one that earlier middleware has set. A null
+  policy leaves that one in place.
+- The default policy permits inline styles, which drawings commonly use. It
+  blocks scripts, forms and anything loaded from elsewhere, including pictures
+  that a drawing embeds as data. The sandbox can also stop a viewer inside the
+  browser, such as for PDF. A host with such files sets its own policy.
+- Refuse a policy without a single directive that has a value, apart from
+  sandbox. A browser ignores a word such as none without a warning, and scripts
+  then run. In a settings file, where null is not possible, none omits the policy.
+- Omit the policy for processed images. Their fixed type and nosniff leave
+  nothing that could run.
 
 ## Work and ownership
 

@@ -158,6 +158,7 @@ public sealed partial class ServerTests
               "UnsupportedFiles":"PassThrough","MissingImagePath":"/img/fallback",
               "Placeholder":{"Enabled":true,"Text":"Missing","Background":"transparent","TextColor":"red","Width":321,"Height":234},
               "Signatures":"Always","SigningKeys":["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],
+              "PassThroughTypes":{".svg":"image/svg+xml"},"PassThroughContentSecurityPolicy":"sandbox",
               "Folders":{"/disk":"."},"Names":{"Width":"size"},"Aliases":{"bg":"Background"},
               "AllowedParameters":"Preset, Background",
               "Cache":{"Enabled":false,"Folder":"cache","MaxSizeBytes":5000000,"MinFreeSpaceBytes":17,
@@ -187,6 +188,8 @@ public sealed partial class ServerTests
             o.MaxOutputHeight = 601;
             o.CacheControl = "private";
             o.UnsupportedFiles = UnsupportedFilePolicy.PassThrough;
+            o.PassThroughTypes[".svg"] = "image/svg+xml";
+            o.PassThroughContentSecurityPolicy = "sandbox";
             o.MissingImagePath = "/img/fallback";
             o.Placeholder.Enabled = true;
             o.Placeholder.Text = "Missing";

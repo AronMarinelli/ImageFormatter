@@ -5,7 +5,7 @@ namespace ImageFormatter;
 public sealed class ImageFormatterOptions
 {
     /// <summary>Maximum original bytes for processing, initially 32 MiB. Null disables the limit.
-    /// Excess or an unknown length reaching this ceiling gives 422. Bare originals stream without limits.</summary>
+    /// Excess or an unknown length reaching this ceiling gives 422. Bare originals and files of PassThroughTypes stream without limits.</summary>
     public long? MaxSourceBytes { get; set; } = 32L << 20;
     /// <summary>Maximum pixels of the original for processing, per frame, initially 64 million. Null disables the limit. Excess gives 422.</summary>
     public long? MaxSourcePixels { get; set; } = 64_000_000;
@@ -41,6 +41,12 @@ public sealed class ImageFormatterOptions
     /// <summary>Files that are not JPEG, PNG, GIF or WebP give 404 by default, also without parameters.
     /// PassThrough delegates to the next middleware.</summary>
     public UnsupportedFilePolicy UnsupportedFiles { get; set; }
+    /// <summary>Extensions such as .svg or svg, mapped to the content type of files that are not JPEG, PNG, GIF or WebP. Such a file is
+    /// streamed unchanged from its source, also when the address has parameters. Takes precedence over UnsupportedFiles. Initially empty.</summary>
+    public IDictionary<string, string> PassThroughTypes { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Content-Security-Policy for files of PassThroughTypes. Null omits it. Initially allows inline styles only and blocks scripts,
+    /// because a browser that opens an SVG directly runs the scripts in it.</summary>
+    public string? PassThroughContentSecurityPolicy { get; set; } = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
     /// <summary>Rooted local replacement path without a query. Null (the default) skips redirection.</summary>
     public string? MissingImagePath { get; set; }
     /// <summary>Optional 404 picture used when no replacement is available. Disabled by default.</summary>

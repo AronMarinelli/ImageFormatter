@@ -37,7 +37,10 @@ internal static class ConfigurationShape
             var underlying = Nullable.GetUnderlyingType(type);
             bool limit = underlying == typeof(TimeSpan) ||
                 (owner == typeof(ImageFormatterOptions) && (underlying == typeof(int) || underlying == typeof(long)));
-            if (limit && value.Equals("unlimited", StringComparison.OrdinalIgnoreCase))
+            bool policy = owner == typeof(ImageFormatterOptions) &&
+                leaf.Key.Equals(nameof(ImageFormatterOptions.PassThroughContentSecurityPolicy), StringComparison.OrdinalIgnoreCase);
+            if ((limit && value.Equals("unlimited", StringComparison.OrdinalIgnoreCase)) ||
+                (policy && value.Equals("none", StringComparison.OrdinalIgnoreCase)))
             {
                 values.Add(leaf.Path, null);
                 return;

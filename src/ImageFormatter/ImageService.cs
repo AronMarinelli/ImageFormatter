@@ -20,6 +20,8 @@ internal sealed record Picture(Failure Failure = Failure.None, ImageFileFormat? 
     /// <summary>The cache probably has this picture as a file. Bytes is then null or a substitute for it.</summary>
     internal bool OnDisk { get; init; }
     internal string? Hash { get; init; }
+    /// <summary>The content type of a file that is passed on as it is. Format is then null.</summary>
+    internal string? Type { get; init; }
 
     public ValueTask DisposeAsync()
     {
@@ -90,10 +92,33 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
     /// <summary>Keeps the jobs of this moment from storing their result or sharing it with later visitors.</summary>
     internal void Expire() => Interlocked.Increment(ref _version);
 
-    internal Task<Picture> GetAsync(IImageSource source, string path, CacheKey key, ImageRequest request,
-        CancellationToken token) => request.IsOriginal
-            ? FromSourceAsync(() => StreamAsync(source, path, key, token), token)
-            : ShareAsync(key, ct => ResizeAsync(source, path, request, ct), token);
+    internal async Task<Picture> GetAsync(IImageSource source, string path, CacheKey key, ImageRequest request,
+        CancellationToken token)
+    {
+        string extension = Path.GetExtension(path);
+        string? type = null;
+        bool listed = extension.Length != 0 && (options.PassThroughTypes.TryGetValue(extension, out type) ||
+            options.PassThroughTypes.TryGetValue(extension[1..], out type));
+        if (request.IsOriginal || listed)
+        {
+            // The extension can be wrong, so there can be a result after all.
+            if (!request.IsOriginal && await cache.ReadAsync(key, token).ConfigureAwait(false) is { } entry)
+            {
+                return FromCache(entry);
+            }
+            // A stream has one reader, so this is not a job that visitors share.
+            var original = await FromSourceAsync(() => StreamAsync(source, path, key, !request.IsOriginal, type, token), token)
+                .ConfigureAwait(false);
+            if (request.IsOriginal || original.Format == null)
+            {
+                return original;
+            }
+        }
+        return await ShareAsync(key, ct => ResizeAsync(source, path, request, ct), token).ConfigureAwait(false);
+    }
+
+    private static Picture FromCache(CacheEntry entry) =>
+        new(Format: entry.Format, Bytes: entry.Bytes) { Hash = entry.Hash, Stored = entry };
 
     internal Task<Picture> GetOrCreateAsync(CacheKey key, Func<CancellationToken, Task<Picture>> create,
         CancellationToken token) => ShareAsync(key, async ct =>
@@ -122,7 +147,7 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             // Visitors receive at their own pace, so each opens the file for itself.
             if (await cache.ReadAsync(key, token).ConfigureAwait(false) is { } entry)
             {
-                return new(Format: entry.Format, Bytes: entry.Bytes) { Hash = entry.Hash, Stored = entry };
+                return FromCache(entry);
             }
             if (result.Bytes != null)
             {
@@ -264,7 +289,9 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         }
     }
 
-    private static async Task<Picture> StreamAsync(IImageSource source, string path, CacheKey key, CancellationToken token)
+    /// <summary>With formatOnly, a supported image gives its format without the stream.</summary>
+    private static async Task<Picture> StreamAsync(IImageSource source, string path, CacheKey key, bool formatOnly, string? type,
+        CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var original = await source.OpenAsync(path, token).ConfigureAwait(false);
@@ -275,21 +302,22 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
         bool transfer = false;
         try
         {
-            byte[] prefix = new byte[12];
-            int read = await original.Content.ReadAtLeastAsync(prefix, prefix.Length, false, token).ConfigureAwait(false);
-            if (original.Length < read)
-            {
-                throw ImageSourceException.WrongLength();
-            }
-            if (Conversion.Recognize(prefix.AsSpan(0, read)) is not { } format)
+            var (start, format) = await StartAsync(original, token).ConfigureAwait(false);
+            if (format == null && type == null)
             {
                 return new(Failure.Unsupported);
             }
-            transfer = true;
-            return new(Format: format, Bytes: read == prefix.Length ? prefix : prefix[..read], Stream: original)
+            if (format != null && formatOnly)
             {
+                return new(Format: format);
+            }
+            type = format == null ? type : null;
+            transfer = true;
+            return new(Format: format, Bytes: start, Stream: original)
+            {
+                Type = type,
                 Hash = original.LastModified is { } time
-                    ? CacheKey.Hash(FormattableString.Invariant($"{key.Result}:{time.UtcTicks}:{original.Length}")) : null
+                    ? CacheKey.Hash(FormattableString.Invariant($"{key.Original}:{time.UtcTicks}:{original.Length}:{type}")) : null
             };
         }
         finally
@@ -299,6 +327,18 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
                 await original.DisposeAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Reads no more than the format needs. A file of another kind can have any size.</summary>
+    private static async Task<(byte[] Start, ImageFileFormat? Format)> StartAsync(ImageOriginal original, CancellationToken token)
+    {
+        byte[] start = new byte[12];
+        int read = await original.Content.ReadAtLeastAsync(start, start.Length, false, token).ConfigureAwait(false);
+        if (original.Length < read)
+        {
+            throw ImageSourceException.WrongLength();
+        }
+        return (start[..read], Conversion.Recognize(start.AsSpan(0, read)));
     }
 
     private static async Task<T> FromSourceAsync<T>(Func<Task<T>> read, CancellationToken token)
@@ -361,27 +401,31 @@ internal sealed class ImageService(ImageFormatterOptions options, ImageRequestPa
             return new(null, 0, Failure.Missing);
         }
 
+        var (start, format) = await StartAsync(original, token).ConfigureAwait(false);
+        if (format == null)
+        {
+            return new(null, 0, Failure.Unsupported);
+        }
         int limit = (int)Math.Min(options.MaxSourceBytes ?? long.MaxValue, Array.MaxLength);
         if (original.Length is long length)
         {
-            if (length < 0)
-            {
-                throw new IOException("The image source declared a negative content length.");
-            }
             if (length > limit)
             {
                 return new(null, 0, Failure.Limit);
             }
             byte[] data = new byte[length];
-            int read = await original.Content.ReadAtLeastAsync(data, data.Length, false, token).ConfigureAwait(false);
-            if (read != length || await original.Content.ReadAsync(new byte[1], token).ConfigureAwait(false) != 0)
+            start.CopyTo(data, 0);
+            var rest = data.AsMemory(start.Length);
+            int read = await original.Content.ReadAtLeastAsync(rest, rest.Length, false, token).ConfigureAwait(false);
+            if (read != rest.Length || await original.Content.ReadAsync(new byte[1], token).ConfigureAwait(false) != 0)
             {
                 throw ImageSourceException.WrongLength();
             }
-            return new(data, read);
+            return new(data, data.Length);
         }
 
         using var buffer = new MemoryStream();
+        buffer.Write(start);
         while (buffer.Length < limit)
         {
             token.ThrowIfCancellationRequested();

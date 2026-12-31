@@ -41,7 +41,7 @@ public sealed class ServiceTests
             try
             {
                 await Resume.Task.WaitAsync(cancellationToken);
-                return new(Stream ?? new MemoryStream(new byte[8]), Length);
+                return new(Stream ?? new MemoryStream([255, 216, 0, 0, 0, 0, 0, 0]), Length);
             }
             finally
             {
@@ -647,16 +647,30 @@ public sealed class ServiceTests
     [TestMethod]
     public async Task UnknownLengthStopsAtLimit()
     {
-        using var pipeline = new Pipeline(7);
-        using var stream = new CountingStream();
+        using var pipeline = new Pipeline(20);
+        using var stream = new CountingStream(255, 216);
         pipeline.Source.Stream = stream;
         pipeline.Source.Resume.SetResult();
         Assert.AreEqual(Failure.Limit, (await pipeline.Run("a")).Failure);
-        Assert.AreEqual(7, stream.ReadCount);
+        Assert.AreEqual(20, stream.ReadCount);
         Assert.AreEqual(0, pipeline.Converter.Calls);
     }
 
-    private sealed class CountingStream() : MemoryStream(new byte[64])
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(4096)]
+    public async Task OtherFilesAreNotReadPastTheirStart(int? length)
+    {
+        using var pipeline = new Pipeline();
+        using var stream = new CountingStream(60, 115);
+        pipeline.Source.Stream = stream;
+        pipeline.Source.Length = length;
+        pipeline.Source.Resume.SetResult();
+        Assert.AreEqual(Failure.Unsupported, (await pipeline.Run("a.svg")).Failure);
+        Assert.AreEqual(12, stream.ReadCount);
+    }
+
+    private sealed class CountingStream(byte first, byte second) : MemoryStream([first, second, .. new byte[4094]])
     {
         internal int ReadCount;
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)

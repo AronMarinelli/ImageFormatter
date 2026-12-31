@@ -92,6 +92,23 @@ For anything else, implement `IImageSource`. Its method returns a stream, or nul
 
 An original is expected not to change once it is published, because stored results are used without asking the source. Give a new image a new address, or remove the old results with `IImageCache`.
 
+### Other files
+
+Files such as SVG and TIFF are not processed. List their extensions to serve them unchanged from the same source, with and without parameters:
+
+```csharp
+options.PassThroughTypes[".svg"] = "image/svg+xml";
+options.PassThroughTypes[".tiff"] = "image/tiff";
+```
+
+In a settings file: `"PassThroughTypes": { ".svg": "image/svg+xml" }`. The period is optional. Leave it out in the name of an environment variable or an app setting on Azure App Service, as in `ImageFormatter__PassThroughTypes__svg`.
+
+- A preset or another valid parameter has no effect on such a file. Rules for parameters and signatures still apply. With `ExceptBarePreset`, an address with only a preset therefore gives the original without a signature.
+- An SVG can contain scripts, and a browser runs them when someone opens its address. These files therefore get the header `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`. It also hides pictures inside an SVG when someone opens the address, but not when a page shows the SVG with `<img>`, and it can keep a browser from showing a PDF. Change it with `PassThroughContentSecurityPolicy`. Null in code, or `"none"` in a settings file, leaves it out.
+- They are streamed without limits and not stored in the cache on disk.
+- A JPEG, PNG, GIF or WebP with a listed extension is processed as usual.
+- Files with other extensions follow `UnsupportedFiles`.
+
 ## Settings file
 
 Every option can also be set in the section `ImageFormatter`. If both set the same option, the code wins. A misspelled setting is an error at start. Durations have the form `hours:minutes:seconds`, such as `00:00:30`.
@@ -123,14 +140,15 @@ Every option can also be set in the section `ImageFormatter`. If both set the sa
 | `ReplaceName`, `Names` | Another name in place of the standard one | none |
 | `Folders` | Prefixes and local folders | none |
 | `CacheControl` | The header `Cache-Control` for images | none |
-| `UnsupportedFiles` | `NotFound`, or `PassThrough` to the next middleware such as `UseStaticFiles`. For files that are not JPEG, PNG, GIF or WebP, such as SVG, with and without parameters | `NotFound` |
+| `UnsupportedFiles` | `NotFound`, or `PassThrough` to the next middleware such as `UseStaticFiles`. For files that are not JPEG, PNG, GIF or WebP, with and without parameters | `NotFound` |
+| `PassThroughTypes`, `PassThroughContentSecurityPolicy` | See [other files](#other-files) | none, a policy that blocks scripts |
 | `MissingImagePath` | Path of the image to show for a missing one, such as `/images/none.png` | none |
 | `Placeholder` | Draw an image for a missing one: `Enabled`, `Text`, `TextColor`, `Background`, `Width`, `Height` | off, "Image Not Found" |
 | `Signatures`, `SigningKeys` | See [signed addresses](#signed-addresses) | off |
 | `Effort` | `Fast`, or `Thorough` for slightly smaller files that take longer to make. No effect on GIF | `Fast` |
 | `GifDithering` | Imitate missing colours in a GIF with patterns. Gives smoother gradients and larger files | `true` |
 | `GifAlphaThreshold` | Opacity from 1 to 255 from which a pixel in a GIF is visible | 128 |
-| `AllowTruncatedJpeg` | Show a JPEG of which the end is missing, with grey in the missing part, instead of a 422. Results are kept, so leave this off if an image can be requested while it is still being uploaded | `false` |
+| `AllowTruncatedJpeg` | Show a JPEG of which the end is missing, with grey in the missing part, instead of a 422. Results are kept, so leave this off if an image can be requested while it is still being uploaded, or if a source of your own does not give the length of its files | `false` |
 
 ### Limits
 
@@ -150,7 +168,7 @@ These protect the server against images and addresses that would take too much m
 | `MaxParallelResizes` | number of processors |
 | `MaxPendingCacheWrites`. Further results are served without storing them | 4 |
 
-Originals without parameters are streamed and have no limits.
+Originals without parameters are streamed and have no limits. The same goes for [other files](#other-files).
 
 ### Cache on disk
 
@@ -206,7 +224,7 @@ string url = signer.Sign("/images/photo.jpg?width=400&format=webp");
 | Invalid value, unknown preset, result larger than allowed | 400 |
 | Parameter not allowed, signature missing or wrong | 403 |
 | Image does not exist | `MissingImagePath`, else the placeholder with status 404, else the next middleware |
-| File is not a supported image | 404, or the next middleware |
+| File is not a supported image | The file itself if `PassThroughTypes` has its extension, else 404 or the next middleware |
 | Image is damaged, exceeds a limit or needs more memory than `MaxWorkingBytes`. The text says which | 422 |
 | The source fails, for example because storage cannot be reached | 500 |
 

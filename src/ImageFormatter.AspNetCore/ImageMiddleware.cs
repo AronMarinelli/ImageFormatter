@@ -172,6 +172,10 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
         var stream = result.Stream;
         headers.XContentTypeOptions = "nosniff";
         headers.CacheControl = response.StatusCode == 404 ? "no-store" : settings.Options.CacheControl;
+        if (result.Type != null && settings.Options.PassThroughContentSecurityPolicy is { } policy)
+        {
+            headers.ContentSecurityPolicy = policy;
+        }
         if (response.StatusCode != 404 && result.Hash != null)
         {
             string tag = $"\"{result.Hash}\"";
@@ -182,7 +186,7 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                 return;
             }
         }
-        response.ContentType = "image/" + result.Format!.Value.ToString().ToLowerInvariant();
+        response.ContentType = result.Type ?? "image/" + result.Format!.Value.ToString().ToLowerInvariant();
         response.ContentLength = result.Stored?.Length ?? (stream == null ? result.Bytes!.Length : stream.Length);
         if (HttpMethods.IsHead(context.Request.Method))
         {
