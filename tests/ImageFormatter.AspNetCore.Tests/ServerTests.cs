@@ -3,6 +3,7 @@ using System.Text;
 using ImageFormatter.Signing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -311,6 +312,35 @@ public sealed partial class ServerTests
         using var fallback = await client.GetAsync(target);
         Assert.AreEqual(HttpStatusCode.NotFound, fallback.StatusCode);
         Assert.AreEqual("image/webp", fallback.Content.Headers.ContentType!.MediaType);
+    }
+
+    [TestMethod]
+    [DataRow(SignatureMode.Off)]
+    [DataRow(SignatureMode.ExceptBarePreset)]
+    public async Task RedirectStaysOnTheHost(SignatureMode mode)
+    {
+        using var server = Server(o =>
+        {
+            o.MissingImagePath = "/img/fallback";
+            o.Signatures = mode;
+            o.SigningKeys = [Key];
+        });
+        async Task<HttpContext> Get(string value) => await server.GetTestServer().SendAsync(context =>
+        {
+            context.Request.Method = "GET";
+            context.Request.PathBase = value;
+            context.Request.Path = "/img/missing";
+            context.Request.QueryString = new("?preset=small");
+        });
+        var refused = await Get("//other.example");
+        Assert.AreEqual(400, refused.Response.StatusCode);
+        Assert.AreEqual(0, refused.Response.Headers.Location.Count);
+        var local = await Get("/site");
+        Assert.AreEqual(302, local.Response.StatusCode);
+        Assert.StartsWith("/site/img/fallback?preset=small", local.Response.Headers.Location.ToString());
+        var escaped = await Get("/\\other.example");
+        Assert.AreEqual(mode == SignatureMode.Off ? "/%5Cother.example/img/fallback?preset=small" : "",
+            escaped.Response.Headers.Location.ToString());
     }
 
     [TestMethod]

@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace ImageFormatter.AspNetCore;
@@ -97,6 +98,12 @@ internal sealed class ImageMiddleware(RequestDelegate next, Settings settings)
                             await ErrorAsync(context, 400, "The query cannot be signed.").ConfigureAwait(false);
                             return;
                         }
+                    }
+                    // A host can take PathBase from a header of its proxy.
+                    if (!RedirectHttpResult.IsLocalUrl(location))
+                    {
+                        await ErrorAsync(context, 400, "The address is not on this host.").ConfigureAwait(false);
+                        return;
                     }
                     headers.CacheControl = "no-store";
                     headers.XContentTypeOptions = "nosniff";

@@ -40,7 +40,9 @@ Only GET and HEAD under registered prefixes enter the pipeline. Sign the
 incoming target including PathBase. ExceptBarePreset exempts exactly one
 nonempty preset pair, including a renamed parameter. MissingImagePath is a
 decoded, application-relative rooted path without a query. This keeps redirects
-on the application and lets it sign the replacement query. The replacement can
+on the application and lets it sign the replacement query. A PathBase taken from
+a proxy header can still name another host, so refuse such a redirect with 400.
+The replacement can
 fall back to the placeholder or the next middleware. Compare the replacement
 path exactly because the source can distinguish filename case.
 
