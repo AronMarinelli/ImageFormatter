@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <clipPath id="large"><rect width="64" height="64" rx="9"/></clipPath>
+    <clipPath id="small"><rect width="64" height="64" rx="12"/></clipPath>
+    <g id="picture">
+      <rect width="64" height="64" fill="#FFF3DC"/>
+      <circle cx="45" cy="19" r="8.5" fill="#FFB627"/>
+      <path fill="#173F5F" d="M-8 64L24 26L56 64Z"/>
+      <path fill="#173F5F" opacity=".7" d="M30 64L48 42L70 64Z"/>
+    </g>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#F2704E"/>
+  <g transform="translate(36 18) scale(1.15625)"><use xlink:href="#picture" clip-path="url(#large)"/></g>
+  <rect x="13" y="65" width="50" height="50" rx="13" fill="#F2704E"/>
+  <g transform="translate(18 70) scale(0.625)"><use xlink:href="#picture" clip-path="url(#small)"/></g>
+</svg>

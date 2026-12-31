@@ -1,5 +1,7 @@
 # ImageFormatter
 
+![The ImageFormatter icon: a picture and a small copy of it](https://raw.githubusercontent.com/AronMarinelli/ImageFormatter/main/assets/icon.png)
+
 Resize and convert images on request in ASP.NET Core. JPEG, PNG, GIF and WebP are implemented in managed C#, so there are no native libraries to install and the core has no package dependencies.
 
 ```
